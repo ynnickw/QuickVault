@@ -1,0 +1,84 @@
+<div align="center">
+  <img src="docs/vaultpanel-icon.png" width="112" height="112" alt="VaultPanel app icon">
+  <h1>VaultPanel</h1>
+  <p><strong>Your passwords, your provider.</strong></p>
+  <p>Native macOS menu-bar quick access for the password manager you already use.</p>
+  <p><a href="https://github.com/ynnickw/vaultpanel/releases">Download releases</a> · <a href="#getting-started">Getting started</a> · <a href="docs/providers.md">Provider architecture</a></p>
+  <a href="https://github.com/ynnickw/vaultpanel/actions/workflows/ci.yml"><img src="https://github.com/ynnickw/vaultpanel/actions/workflows/ci.yml/badge.svg" alt="macOS CI"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-252b31" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/license-MIT-248c8f" alt="MIT license">
+</div>
+
+<p align="center">
+  <img src="docs/screenshots/search.png" width="310" alt="Native search panel with example logins">
+  <img src="docs/screenshots/detail.png" width="310" alt="Selected login with copy actions">
+</p>
+<p align="center"><sub>Actual SwiftUI renders using invented demonstration data. No real vault contents.</sub></p>
+
+VaultPanel is not a password manager. It is a read-only, local interface over your chosen manager's supported integration. It does not migrate your vault or replace the provider's authentication.
+
+## What you get
+
+- A native menu-bar popup with instant search by title, domain or vault, plus favorites and keyboard navigation.
+- Account and vault switching, with the official provider product logo.
+- Copy the username or password of a selected item without bringing the provider's vault window to the foreground.
+- Local macOS authentication; the panel stays open while a system or provider authorization prompt is displayed.
+- Five-minute local unlock window, manual locking, and memory/clipboard cleanup on lock or sleep.
+- Concealed clipboard metadata and best-effort clearing after 30 seconds if unchanged.
+- Optional launch at login, no runtime package dependencies, and no background network service run by VaultPanel.
+
+## Providers
+
+| Provider | Integration | Status |
+| --- | --- | --- |
+| <img src="Resources/Providers/onepassword.png" width="20" alt=""> 1Password | Official signed `op` CLI, desktop app integration | Preview (login/password items) |
+
+The architecture is provider-independent; only 1Password is registered in this release. Additional providers can be added as reviewed, compiled-in adapters. We intentionally do not load arbitrary credential-access scripts.
+
+## Getting started
+
+**Requirements:** macOS 14+, Apple Silicon or Intel, a 1Password subscription and the 1Password desktop app, plus the official 1Password CLI 2.x.
+
+1. Install the official CLI using the [vendor's installation instructions](https://developer.1password.com/docs/cli/get-started/). Homebrew users can install the `1password-cli` cask.
+2. Open 1Password for Mac, sign in, and enable **Settings → Developer → Integrate with 1Password CLI**. See [desktop integration](https://developer.1password.com/docs/cli/app-integration/).
+3. Obtain VaultPanel from [GitHub Releases](https://github.com/ynnickw/vaultpanel/releases) or build it locally (instructions below).
+4. Launch VaultPanel and select its key icon in the macOS menu bar. Unlock with macOS authentication, authorize the provider's own prompt if requested, choose an account if required, and search.
+5. Click a login (or press Return), then explicitly choose a copy action.
+
+The 1Password app must be available for desktop CLI integration. VaultPanel never asks for your 1Password master password, Secret Key or API token. Setup errors link to the official provider documentation.
+
+### Preview release notes
+
+The first release is **experimental**: native rendering, fixture-backed integration, signature verification and packaging tests are automated. A live signed-in 1Password account has not yet been tested. Do not rely on this build as an independently audited security product.
+
+The downloadable universal app is ad-hoc signed, not Developer ID–signed or notarized. macOS may reject downloaded builds. Do not disable Gatekeeper or weaken system security to run it; build from the reviewed source until notarized distribution is available.
+
+## Build from source
+
+Install Xcode Command Line Tools (macOS 14+ with Xcode 15.2+).
+
+```sh
+git clone https://github.com/ynnickw/vaultpanel.git
+cd vaultpanel
+swift test
+./scripts/package.sh 0.1.0
+```
+
+The script builds both Intel and Apple Silicon binaries, combines them into a universal app, verifies the bundle signature and produces a ZIP and matching SHA-256 checksum in `dist/`. Extract and open the app bundle. For a Developer ID distribution build, supply a valid `SIGN_IDENTITY`; notarization must be performed separately.
+
+Tests use invented credentials and a private test pasteboard, not your real clipboard or password vault. Re-render the actual UI with `VAULTPANEL_PREVIEW_DIR="$PWD/docs/screenshots" swift test`.
+
+## Security and design
+
+- Reads a metadata-only catalogue after explicit authentication. No bulk password or note retrieval.
+- Uses provider-issued account/vault/item IDs and requests only the selected field.
+- Verifies the CLI's Apple code signature and vendor team identity; no shell, arbitrary command strings, credentials in arguments, or inherited token/debug variables.
+- No vault cache on disk, analytics, application network calls, or favicon lookups derived from your saved websites.
+- Provider authentication and storage remain the provider's responsibility. VaultPanel's lock is local and does not sign out the provider or revoke an independently authorized CLI session.
+- Clipboard clearing is best-effort: another app may capture a copied value, and system memory is not guaranteed to be securely zeroed. Protect your device, provider session, and clipboard history.
+
+See [security policy](SECURITY.md), [provider architecture](docs/providers.md), and [contributing](CONTRIBUTING.md) for details.
+
+## License
+
+MIT for the software. Provider branding is excluded; see [third-party notices](THIRD_PARTY_NOTICES.md). VaultPanel is not affiliated with or endorsed by 1Password.

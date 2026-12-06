@@ -1,0 +1,33 @@
+# Provider architecture
+
+```text
+NSStatusItem / SwiftUI popover
+          │
+   VaultModel + LocalAuthentication + ExpiringClipboard
+          │
+   PasswordProvider (metadata / individual field)
+          │
+   ProviderRegistry
+          │
+   OnePasswordProvider ── signed official op CLI ── 1Password
+```
+
+- **VaultPanelCore** contains provider contracts, type-safe metadata, in-memory search, and a cancellable, bounded signed-process runner.
+- **VaultPanelUI** owns device authentication, session state, clipboard lifetime, search and the native panel. It knows nothing about CLI argument layouts.
+- **VaultPanel** is the AppKit application entry point. It registers reviewed providers and handles system sleep/popup focus transitions.
+
+## Adding another provider
+
+Implement the `PasswordProvider` protocol with a stable descriptor; explicitly scoped accounts; metadata-only items; and a single-value read method. Add a reviewed, locally bundled official provider logo (include provenance and trademark terms). Register the adapter in the application and add contract tests for authentication errors, ID scoping, metadata-only reads, and cancellation. Never pass user-entered search strings as shell instructions, and never index secret values. Don't load executable plugins or ask for provider master credentials. UI search and authentication should not need provider-specific changes.
+
+## 1Password adapter
+
+This implementation uses documented 1Password CLI commands with desktop app authentication. The account and vault/item identifiers are validated, and untrusted/foreign IDs are rejected. Only Login and Password categories are exposed; account-scoped list output is decoded to title, vault, favorite and website domains, dropping other attributes. Password and username are requested individually only when chosen in the authenticated UI.
+
+The official CLI is expected on standard Homebrew/macOS install paths. The signature requirement was checked against the genuine macOS CLI v2.43.0 package. Documentation:
+- [Desktop app integration](https://developer.1password.com/docs/cli/app-integration/)
+- [Item commands](https://developer.1password.com/docs/cli/reference/management-commands/item/)
+- [Secret references](https://www.1password.dev/cli/secret-references)
+- [Read command](https://www.1password.dev/cli/reference/commands/read)
+
+The fixture suite covers command shapes and response decoding with synthetic values. An actual signed-in 1Password account will be required for live integration acceptance.

@@ -1,0 +1,15 @@
+# Security policy
+
+VaultPanel is an early-stage, independent local client. It has not undergone an external security audit.
+
+## Trust boundary
+
+VaultPanel trusts macOS, the installed vendor CLI, the vendor's desktop integration and the local user account. For the 1Password adapter it validates the Apple's Developer ID signing chain, expected identifier `com.1password.op` and vendor team identity before each invocation. It does not launch a shell, download or auto-update a CLI, or inherit authorization tokens from the launcher environment. A compromised user account, operating system or vendor component lies outside this boundary.
+
+VaultPanel does not persist item metadata or credential values. Titles, vault names, domains and selected account identifiers remain in process memory until locking. A single credential is read into process memory only on an explicit copy action in an authenticated session; copied values are subject to other local clipboard consumers. Best-effort timers and advisory pasteboard markers are not protection against a malicious local app or memory inspection. The provider may implement its own encrypted cache or activity log.
+
+Locking invalidates ongoing operations and clears local state and companion-owned clipboard content. It does not alter provider session state. Screen sleep, system sleep and session resignation lock the panel. The provider's own permissions and approval prompt are never suppressed.
+
+## Reporting
+
+Report security issues using GitHub's private vulnerability reporting feature if available, rather than public issues. Do not attach real credentials, vault dumps, account identifiers or raw CLI output. Describe the version, environment, impact and expected behavior using synthetic data. We will review reports with care. For distribution, verify release hashes and prefer source builds until Developer ID signed/notarized releases are available.

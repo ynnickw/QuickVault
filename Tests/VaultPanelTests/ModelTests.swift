@@ -1,0 +1,176 @@
+import XCTest
+import AppKit
+import SwiftUI
+import VaultPanelCore
+@testable import VaultPanelUI
+
+@MainActor private final class TestAuthentication: DeviceAuthenticating {
+    var result: Bool
+    init(_ result: Bool = true) { self.result = result }
+    func authenticate() async throws -> Bool { result }
+    func cancel() {}
+}
+
+private actor DemoProvider: PasswordProvider {
+    nonisolated let descriptor = OnePasswordProvider().descriptor
+    nonisolated let isInstalled = true
+    nonisolated let demoAccount = ProviderAccount(providerID: "onepassword", accountID: "demo", label: "demo@example.invalid")
+    private(set) var reads: [(CredentialField, VaultItem)] = []
+    let delay: UInt64
+    init(delay: UInt64 = 0) { self.delay = delay }
+    func accounts() async throws -> [ProviderAccount] { [demoAccount] }
+    func items(account: ProviderAccount) async throws -> [VaultItem] {
+        [
+            VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "1", title: "GitHub",
+                      domains: ["github.example.invalid"], favorite: true),
+            VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "2", title: "Figma", domains: ["figma.example.invalid"]),
+            VaultItem(account: account, vaultID: "personal", vaultName: "Personal", itemID: "3", title: "Google", domains: ["google.example.invalid"]),
+            VaultItem(account: account, vaultID: "personal", vaultName: "Personal", itemID: "4", title: "Notion", domains: ["notion.example.invalid"]),
+            VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "5", title: "Stripe", domains: ["stripe.example.invalid"]),
+            VaultItem(account: account, vaultID: "personal", vaultName: "Personal", itemID: "6", title: "Spotify", domains: ["spotify.example.invalid"]),
+            VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "7", title: "Google Workspace", domains: ["workspace.example.invalid"])
+        ]
+    }
+    func value(_ field: CredentialField, for item: VaultItem) async throws -> String {
+        reads.append((field, item))
+        if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+        return "  synthetic-value-only  "
+    }
+}
+
+@MainActor final class ModelTests: XCTestCase {
+    private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
+        for _ in 0..<200 {
+            if condition() { return }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("Timed out")
+    }
+
+    func testUnlockSearchCopyAndLock() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider()
+        let model = VaultModel(registry: ProviderRegistry([provider]),
+                               authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board))
+        let items = try await provider.items(account: provider.demoAccount)
+        model.selected = items[0]
+        model.copy(.password, item: items[0])
+        let blocked = await provider.reads
+        XCTAssertTrue(blocked.isEmpty)
+        var busyTransitions: [Bool] = []
+        model.onBusyChanged = { busyTransitions.append($0) }
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        XCTAssertTrue(model.unlocked)
+        XCTAssertEqual(model.items.count, 7)
+        XCTAssertEqual(busyTransitions, [true, false], "Panel must stay pinned during both auth and provider loading")
+        model.query = "GOOGLE"
+        XCTAssertEqual(model.filtered.count, 2)
+        model.vaultID = "work"
+        XCTAssertEqual(model.filtered.count, 1)
+        model.selected = items[0]
+        model.copy(.password, item: items[0])
+        try await waitUntil { model.operation == nil }
+        let reads = await provider.reads
+        XCTAssertEqual(reads.count, 1)
+        XCTAssertEqual(reads.first?.0, .password)
+        XCTAssertEqual(board.string(forType: .string), "  synthetic-value-only  ")
+        XCTAssertTrue(board.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) == true)
+        model.lock()
+        XCTAssertNil(board.string(forType: .string))
+        XCTAssertFalse(model.unlocked)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.accounts.isEmpty)
+    }
+
+    func testCancelledAuthNeverLoads() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = VaultModel(registry: ProviderRegistry([DemoProvider()]),
+            authenticator: TestAuthentication(false), clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        XCTAssertFalse(model.unlocked)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.isError)
+    }
+
+    func testLockCancelsInFlightCopy() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(delay: 1_000_000_000)
+        let model = VaultModel(registry: ProviderRegistry([provider]),
+            authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        let item = try XCTUnwrap(model.items.first)
+        model.selected = item
+        model.copy(.password, item: item)
+        model.lock()
+        try await Task.sleep(nanoseconds: 1_100_000_000)
+        XCTAssertNil(board.string(forType: .string))
+        XCTAssertFalse(model.unlocked)
+    }
+
+    func testClipboardExpirationAndPreserveNewerValue() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clip = ExpiringClipboard(board: board, lifetime: 0.08)
+        try clip.copy("synthetic")
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertNil(board.string(forType: .string))
+        try clip.copy("synthetic")
+        board.clearContents()
+        board.setString("new unrelated clipboard data", forType: .string)
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(board.string(forType: .string), "new unrelated clipboard data")
+    }
+
+    func testLocalSessionExpires() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = VaultModel(registry: ProviderRegistry([DemoProvider()]), authenticator: TestAuthentication(),
+            clipboard: ExpiringClipboard(board: board), sessionDuration: 0.12)
+        model.unlock()
+        try await waitUntil { model.unlocked }
+        try await waitUntil { !model.unlocked }
+        XCTAssertTrue(model.items.isEmpty)
+    }
+
+    // A separate test-only render; the released executable has no synthetic sign-in path.
+    func testRenderNativePanelsIfRequested() async throws {
+        guard let directory = ProcessInfo.processInfo.environment["VAULTPANEL_PREVIEW_DIR"] else {
+            throw XCTSkip("Optional preview directory not supplied")
+        }
+        _ = NSApplication.shared
+        let out = URL(fileURLWithPath: directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = VaultModel(registry: ProviderRegistry([DemoProvider()]),
+            authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board))
+        let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Providers")
+        func render(_ name: String) throws {
+            let view = NSHostingView(rootView: VaultPanelView(model: model, assets: assets).environment(\.colorScheme, .dark))
+            view.frame = NSRect(x: 0, y: 0, width: 375, height: 535)
+            let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: out.appendingPathComponent(name + ".png"))
+            window.contentView = nil
+        }
+        try render("locked")
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        try render("search")
+        model.selected = model.items[0]
+        try render("detail")
+        model.lock()
+    }
+}
