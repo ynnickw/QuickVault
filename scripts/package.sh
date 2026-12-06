@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-0.1.0}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a numeric version (e.g. 0.1.0)." >&2; exit 2; }
+version="${1:-0.2.0}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a numeric version (e.g. 0.2.0)." >&2; exit 2; }
 out="$PWD/dist"
 mkdir -p "$out"
 stage="$(mktemp -d "$out/.stage.XXXXXX")"
@@ -20,7 +20,8 @@ cp Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$app/Contents/Info.plist"
 cp Resources/VaultPanel.icns "$app/Contents/Resources/VaultPanel.icns"
-cp Resources/Providers/onepassword.png "$app/Contents/Resources/Providers/onepassword.png"
+cp Resources/Providers/*.png "$app/Contents/Resources/Providers/"
+cp Resources/VaultPanel.png "$app/Contents/Resources/VaultPanel.png"
 cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"

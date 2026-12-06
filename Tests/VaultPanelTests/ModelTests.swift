@@ -12,15 +12,19 @@ import VaultPanelCore
 }
 
 private actor DemoProvider: PasswordProvider {
-    nonisolated let descriptor = OnePasswordProvider().descriptor
+    nonisolated let descriptor: ProviderDescriptor
     nonisolated let isInstalled = true
-    nonisolated let demoAccount = ProviderAccount(providerID: "onepassword", accountID: "demo", label: "demo@example.invalid")
+    nonisolated let demoAccount: ProviderAccount
     private(set) var reads: [(CredentialField, VaultItem)] = []
     let delay: UInt64
-    init(delay: UInt64 = 0) { self.delay = delay }
+    init(delay: UInt64 = 0, isProton: Bool = false) {
+        self.delay = delay
+        descriptor = isProton ? ProtonPassProvider().descriptor : OnePasswordProvider().descriptor
+        demoAccount = ProviderAccount(providerID: descriptor.id, accountID: "demo", label: "demo@example.invalid")
+    }
     func accounts() async throws -> [ProviderAccount] { [demoAccount] }
     func items(account: ProviderAccount) async throws -> [VaultItem] {
-        [
+        let rows = [
             VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "1", title: "GitHub",
                       domains: ["github.example.invalid"], favorite: true),
             VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "2", title: "Figma", domains: ["figma.example.invalid"]),
@@ -30,6 +34,11 @@ private actor DemoProvider: PasswordProvider {
             VaultItem(account: account, vaultID: "personal", vaultName: "Personal", itemID: "6", title: "Spotify", domains: ["spotify.example.invalid"]),
             VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "7", title: "Google Workspace", domains: ["workspace.example.invalid"])
         ]
+        guard descriptor.id == "protonpass" else { return rows }
+        return rows.map {
+            VaultItem(account: account, vaultID: $0.vaultID, vaultName: $0.vaultName, itemID: $0.itemID,
+                      title: $0.title, favorite: $0.favorite, fields: [.password, .username, .email])
+        }
     }
     func value(_ field: CredentialField, for item: VaultItem) async throws -> String {
         reads.append((field, item))
@@ -82,6 +91,39 @@ private actor DemoProvider: PasswordProvider {
         XCTAssertFalse(model.unlocked)
         XCTAssertTrue(model.items.isEmpty)
         XCTAssertTrue(model.accounts.isEmpty)
+    }
+
+    func testSwitchingProvidersLocksAndClearsPreviousData() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let onePassword = DemoProvider()
+        let proton = DemoProvider(isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([onePassword, proton]),
+            authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board),
+            preferredProviderID: "protonpass")
+        XCTAssertEqual(model.providerID, "protonpass")
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        let item = try XCTUnwrap(model.items.first)
+        model.selected = item
+        model.copy(.password, item: item)
+        try await waitUntil { model.operation == nil }
+        XCTAssertNotNil(board.string(forType: .string))
+        model.switchProvider("onepassword")
+        XCTAssertEqual(model.providerID, "onepassword")
+        XCTAssertFalse(model.unlocked)
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertNil(model.account)
+        XCTAssertNil(model.selected)
+        XCTAssertNil(board.string(forType: .string))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        XCTAssertTrue(model.items.allSatisfy { $0.account.providerID == "onepassword" })
+        model.selected = item
+        model.copy(.password, item: item)
+        let reads = await onePassword.reads
+        XCTAssertTrue(reads.isEmpty)
+        model.lock()
     }
 
     func testCancelledAuthNeverLoads() async throws {
@@ -148,12 +190,12 @@ private actor DemoProvider: PasswordProvider {
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
-        let model = VaultModel(registry: ProviderRegistry([DemoProvider()]),
-            authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board))
+        let model = VaultModel(registry: ProviderRegistry([DemoProvider(), DemoProvider(isProton: true)]),
+            authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board), preferredProviderID: "protonpass")
         let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Providers")
         func render(_ name: String) throws {
             let view = NSHostingView(rootView: VaultPanelView(model: model, assets: assets).environment(\.colorScheme, .dark))
-            view.frame = NSRect(x: 0, y: 0, width: 375, height: 535)
+            view.frame = NSRect(x: 0, y: 0, width: 375, height: 560)
             let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.appearance = NSAppearance(named: .darkAqua)
             window.contentView = view
@@ -171,6 +213,10 @@ private actor DemoProvider: PasswordProvider {
         try render("search")
         model.selected = model.items[0]
         try render("detail")
+        model.switchProvider("onepassword")
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        try render("onepassword")
         model.lock()
     }
 }

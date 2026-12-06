@@ -21,6 +21,10 @@ public struct VaultPanelView: View {
         VStack(spacing: 0) {
             header
             Divider()
+            if model.registry.providers.count > 1 {
+                providerSwitcher
+                Divider()
+            }
             if !model.installed { setup }
             else if !model.unlocked { locked }
             else if let selected = model.selected { detail(selected) }
@@ -29,7 +33,7 @@ public struct VaultPanelView: View {
             Divider()
             footer
         }
-        .frame(width: 375, height: 535)
+        .frame(width: 375, height: 560)
         .background(.background)
         .tint(accent)
         .onChange(of: model.unlocked) { _, state in if state { searchFocused = true } }
@@ -40,12 +44,17 @@ public struct VaultPanelView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "rectangle.inset.filled.and.person.filled")
-                .font(.system(size: 16, weight: .semibold))
-                .frame(width: 34, height: 34)
-                .foregroundStyle(.white)
-                .background(accent, in: RoundedRectangle(cornerRadius: 10))
-                .accessibilityHidden(true)
+            Group {
+                if let path = assets?.deletingLastPathComponent().appendingPathComponent("VaultPanel.png"),
+                   let icon = NSImage(contentsOf: path) {
+                    Image(nsImage: icon).resizable().scaledToFit()
+                } else {
+                    Image(systemName: "rectangle.inset.filled.and.person.filled")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .background(accent, in: RoundedRectangle(cornerRadius: 10))
+                }
+            }.frame(width: 37, height: 37).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("VaultPanel").font(.headline)
                 Text("Your passwords, your provider").font(.caption).foregroundStyle(.secondary)
@@ -58,13 +67,6 @@ public struct VaultPanelView: View {
                     .buttonStyle(.borderless).help("Lock VaultPanel").accessibilityLabel("Lock VaultPanel")
             }
             Menu {
-                ForEach(model.registry.providers, id: \.descriptor.id) { provider in
-                    Button { model.switchProvider(provider.descriptor.id) } label: {
-                        if provider.descriptor.id == model.providerID { Label(provider.descriptor.name, systemImage: "checkmark") }
-                        else { Text(provider.descriptor.name) }
-                    }
-                }
-                Divider()
                 Button("Open provider app") {
                     if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: model.provider.descriptor.appBundleID) {
                         NSWorkspace.shared.open(url)
@@ -82,13 +84,42 @@ public struct VaultPanelView: View {
         }.padding(15)
     }
 
-    private func logo(size: CGFloat = 32) -> some View {
+    private func logo(size: CGFloat = 32, descriptor: ProviderDescriptor? = nil) -> some View {
         Group {
-            if let path = assets?.appendingPathComponent(model.provider.descriptor.logoResource + ".png"),
+            if let path = assets?.appendingPathComponent((descriptor ?? model.provider.descriptor).logoResource + ".png"),
                let image = NSImage(contentsOf: path) {
                 Image(nsImage: image).resizable().scaledToFit()
             } else { Image(systemName: "lock.shield").resizable().scaledToFit().padding(7) }
         }.frame(width: size, height: size).accessibilityHidden(true)
+    }
+
+    private var providerSwitcher: some View {
+        HStack(spacing: 7) {
+            ForEach(model.registry.providers, id: \.descriptor.id) { provider in
+                let chosen = model.providerID == provider.descriptor.id
+                Button { model.switchProvider(provider.descriptor.id) } label: {
+                    HStack(spacing: 6) {
+                        logo(size: 20, descriptor: provider.descriptor)
+                        Text(provider.descriptor.name)
+                            .font(.system(size: 12, weight: chosen ? .semibold : .regular))
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if chosen {
+                            Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(accent)
+                        } else if !provider.isInstalled {
+                            Image(systemName: "arrow.down.circle").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(.horizontal, 9).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(chosen ? accent.opacity(0.15) : Color.secondary.opacity(0.07),
+                                    in: RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(chosen ? accent.opacity(0.55) : .clear))
+                }.buttonStyle(.plain)
+                    .disabled(model.operation != nil)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                    .help(provider.isInstalled ? "Switch to " + provider.descriptor.name : "Set up " + provider.descriptor.name)
+            }
+        }.padding(.horizontal, 13).padding(.vertical, 9)
     }
 
     private var providerCard: some View {
@@ -116,7 +147,7 @@ public struct VaultPanelView: View {
             }.buttonStyle(.borderedProminent).controlSize(.large)
             Button("Check again") { model.checkInstallation() }.buttonStyle(.borderless)
             Spacer()
-            Text("VaultPanel never asks for your account password or Secret Key.").font(.caption)
+            Text("VaultPanel never asks for your provider password or authentication tokens.").font(.caption)
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
         }.padding(24).frame(maxWidth: .infinity)
     }
@@ -148,7 +179,7 @@ public struct VaultPanelView: View {
                 HStack { ProgressView().controlSize(.small); Text(operation.message).font(.subheadline) }
                 Spacer()
             } else if model.accounts.isEmpty {
-                Text("Sign in to your provider's app and enable its CLI integration, then refresh.")
+                Text("Follow your provider’s CLI setup instructions, then refresh.")
                     .foregroundStyle(.secondary).font(.subheadline)
                 Button("Setup instructions") { NSWorkspace.shared.open(model.provider.descriptor.setupURL) }
                 Spacer()
@@ -195,7 +226,7 @@ public struct VaultPanelView: View {
             }.padding(.horizontal, 15).padding(.top, 12)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search names, websites, vaults…", text: $model.query)
+                TextField(model.provider.descriptor.supportsDomainSearch ? "Search logins, domains, vaults…" : "Search logins, vaults…", text: $model.query)
                     .textFieldStyle(.plain).focused($searchFocused)
                     .onSubmit { selectResult() }
                     .onKeyPress(.downArrow) { moveSelection(by: 1); return .handled }
@@ -282,10 +313,10 @@ public struct VaultPanelView: View {
                 }
                 Spacer()
             }.padding(.vertical, 9)
-            ForEach(item.fields.sorted { $0 == .password && $1 != .password }, id: \.self) { field in
+            ForEach(CredentialField.allCases.filter { item.fields.contains($0) }, id: \.self) { field in
                 Button { model.copy(field, item: item) } label: {
                     HStack {
-                        Image(systemName: field == .password ? "key" : "person").frame(width: 20)
+                        Image(systemName: field == .password ? "key" : (field == .email ? "envelope" : "person")).frame(width: 20)
                         Text("Copy \(field.rawValue)").fontWeight(.medium)
                         Spacer()
                         if field == .password { Text("••••••••").font(.system(.callout, design: .monospaced)).opacity(0.65) }
@@ -297,8 +328,7 @@ public struct VaultPanelView: View {
             }
             Text("Values are requested only when you choose to copy. The clipboard is cleared after 30 seconds if unchanged.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            providerCard
+            Spacer(minLength: 0)
         }.padding(16).frame(maxHeight: .infinity)
     }
 

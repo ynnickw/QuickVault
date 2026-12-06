@@ -9,3 +9,5 @@ xcuserdata/
 *.p12
 *.mobileprovision
 *.keychain*
+
+node_modules/

@@ -4,7 +4,10 @@ import VaultPanelCore
 import VaultPanelUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-    private let model = VaultModel(registry: ProviderRegistry([OnePasswordProvider()]))
+    private let model = VaultModel(
+        registry: ProviderRegistry([OnePasswordProvider(), ProtonPassProvider()]),
+        preferredProviderID: UserDefaults.standard.string(forKey: "selectedProvider")
+    )
     private let popover = NSPopover()
     private var statusItem: NSStatusItem?
     private var observers: [NSObjectProtocol] = []
@@ -15,16 +18,17 @@ import VaultPanelUI
         NSApplication.shared.setActivationPolicy(.accessory)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
-        item.button?.image = NSImage(systemSymbolName: "key.horizontal.fill", accessibilityDescription: "VaultPanel")
+        item.button?.image = NSImage(systemSymbolName: "lock.rectangle.stack", accessibilityDescription: "VaultPanel")
         item.button?.image?.isTemplate = true
         item.button?.toolTip = "VaultPanel — password quick access"
         item.button?.target = self
         item.button?.action = #selector(toggle)
         popover.contentViewController = NSHostingController(rootView: VaultPanelView(model: model))
-        popover.contentSize = NSSize(width: 375, height: 535)
+        popover.contentSize = NSSize(width: 375, height: 560)
         popover.behavior = .transient
         popover.delegate = self
         model.onBusyChanged = { [weak self] busy in self?.busyChanged(busy) }
+        model.onProviderChanged = { id in UserDefaults.standard.set(id, forKey: "selectedProvider") }
         let center = NSWorkspace.shared.notificationCenter
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
                       NSWorkspace.sessionDidResignActiveNotification] {

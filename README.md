@@ -19,9 +19,9 @@ VaultPanel is not a password manager. It is a read-only, local interface over yo
 
 ## What you get
 
-- A native menu-bar popup with instant search by title, domain or vault, plus favorites and keyboard navigation.
-- Account and vault switching, with the official provider product logo.
-- Copy the username or password of a selected item without bringing the provider's vault window to the foreground.
+- A native menu-bar popup with instant search by title or vault, plus favorites and keyboard navigation. Website-domain search is available where the provider exposes domain metadata.
+- Provider, account and vault switching, with official provider product logos.
+- Copy the username, password, or supported email field of a selected item without bringing the provider's vault window to the foreground.
 - Local macOS authentication; the panel stays open while a system or provider authorization prompt is displayed.
 - Five-minute local unlock window, manual locking, and memory/clipboard cleanup on lock or sleep.
 - Concealed clipboard metadata and best-effort clearing after 30 seconds if unchanged.
@@ -32,24 +32,37 @@ VaultPanel is not a password manager. It is a read-only, local interface over yo
 | Provider | Integration | Status |
 | --- | --- | --- |
 | <img src="Resources/Providers/onepassword.png" width="20" alt=""> 1Password | Official signed `op` CLI, desktop app integration | Preview (login/password items) |
+| <img src="Resources/Providers/protonpass.png" width="20" alt=""> Proton Pass | Official signed `pass-cli`, existing CLI session | Preview (active login items; live metadata checked) |
 
-The architecture is provider-independent; only 1Password is registered in this release. Additional providers can be added as reviewed, compiled-in adapters. We intentionally do not load arbitrary credential-access scripts.
+The architecture is provider-independent; both providers are registered in this release. Additional providers can be added as reviewed, compiled-in adapters. We intentionally do not load arbitrary credential-access scripts.
 
 ## Getting started
 
-**Requirements:** macOS 14+, Apple Silicon or Intel, a 1Password subscription and the 1Password desktop app, plus the official 1Password CLI 2.x.
+**Requirements:** macOS 14+, Apple Silicon or Intel, and a supported password manager account with access to its official CLI.
 
-1. Install the official CLI using the [vendor's installation instructions](https://developer.1password.com/docs/cli/get-started/). Homebrew users can install the `1password-cli` cask.
-2. Open 1Password for Mac, sign in, and enable **Settings → Developer → Integrate with 1Password CLI**. See [desktop integration](https://developer.1password.com/docs/cli/app-integration/).
-3. Obtain VaultPanel from [GitHub Releases](https://github.com/ynnickw/vaultpanel/releases) or build it locally (instructions below).
-4. Launch VaultPanel and select its key icon in the macOS menu bar. Unlock with macOS authentication, authorize the provider's own prompt if requested, choose an account if required, and search.
-5. Click a login (or press Return), then explicitly choose a copy action.
+### 1Password
 
-The 1Password app must be available for desktop CLI integration. VaultPanel never asks for your 1Password master password, Secret Key or API token. Setup errors link to the official provider documentation.
+1. Install `op` from the [official CLI guide](https://developer.1password.com/docs/cli/get-started/).
+2. Sign in to 1Password for Mac, then enable **Settings → Developer → Integrate with 1Password CLI**. See [desktop integration](https://developer.1password.com/docs/cli/app-integration/).
+3. Select 1Password in VaultPanel, unlock with macOS authentication, and authorize the provider's own prompt if requested. Select an account if necessary.
+
+### Proton Pass
+
+1. Install the official `pass-cli` via the [CLI installation guide](https://protonpass.github.io/pass-cli/get-started/installation/) (requires a plan with CLI access).
+2. Authenticate through the official CLI in your terminal. If you use a CLI session lock, unlock it through the CLI.
+3. Select Proton Pass in VaultPanel and unlock with macOS authentication. VaultPanel uses the existing CLI session; the Proton Pass desktop app does not need to remain open.
+
+Proton Pass's metadata-only list does not expose website URLs, so title/vault search is available without reading secret fields. The two providers maintain independent sessions. Switching providers clears the current catalogue and clipboard owned by VaultPanel, then requires a new local unlock.
+
+### Open VaultPanel
+
+Obtain VaultPanel from [GitHub Releases](https://github.com/ynnickw/vaultpanel/releases) or build it locally. Launch it and select its stacked-lock icon in the macOS menu bar. Choose your provider, authenticate, and search. Click a login (or press Return), then explicitly select a copy action.
+
+VaultPanel never asks for a provider password, Secret Key, or API token. Setup errors link to official provider documentation.
 
 ### Preview release notes
 
-The first release is **experimental**: native rendering, fixture-backed integration, signature verification and packaging tests are automated. A live signed-in 1Password account has not yet been tested. Do not rely on this build as an independently audited security product.
+This release is **experimental**: native rendering, fixture-backed integration, vendor signature verification and packaging tests are automated. Proton Pass catalogue loading was verified against a real authenticated CLI; no real credential values were requested for testing. A live signed-in 1Password account has not yet been tested. Do not rely on this build as an independently audited security product.
 
 The downloadable universal app is ad-hoc signed, not Developer ID–signed or notarized. macOS may reject downloaded builds. Do not disable Gatekeeper or weaken system security to run it; build from the reviewed source until notarized distribution is available.
 
@@ -61,7 +74,7 @@ Install Xcode Command Line Tools (macOS 14+ with Xcode 15.2+).
 git clone https://github.com/ynnickw/vaultpanel.git
 cd vaultpanel
 swift test
-./scripts/package.sh 0.1.0
+./scripts/package.sh 0.2.0
 ```
 
 The script builds both Intel and Apple Silicon binaries, combines them into a universal app, verifies the bundle signature and produces a ZIP and matching SHA-256 checksum in `dist/`. Extract and open the app bundle. For a Developer ID distribution build, supply a valid `SIGN_IDENTITY`; notarization must be performed separately.
@@ -73,12 +86,12 @@ Tests use invented credentials and a private test pasteboard, not your real clip
 - Reads a metadata-only catalogue after explicit authentication. No bulk password or note retrieval.
 - Uses provider-issued account/vault/item IDs and requests only the selected field.
 - Verifies the CLI's Apple code signature and vendor team identity; no shell, arbitrary command strings, credentials in arguments, or inherited token/debug variables.
-- No vault cache on disk, analytics, application network calls, or favicon lookups derived from your saved websites.
+- No vault cache on disk, analytics, application network calls, or favicon lookups derived from your saved websites. The selected provider ID and optional login-item preference are the only app preferences.
 - Provider authentication and storage remain the provider's responsibility. VaultPanel's lock is local and does not sign out the provider or revoke an independently authorized CLI session.
 - Clipboard clearing is best-effort: another app may capture a copied value, and system memory is not guaranteed to be securely zeroed. Protect your device, provider session, and clipboard history.
 
-See [security policy](SECURITY.md), [provider architecture](docs/providers.md), and [contributing](CONTRIBUTING.md) for details.
+See [security policy](SECURITY.md), [provider architecture](docs/providers.md), [icon generation](docs/icon-generation/README.md), and [contributing](CONTRIBUTING.md) for details.
 
 ## License
 
-MIT for the software. Provider branding is excluded; see [third-party notices](THIRD_PARTY_NOTICES.md). VaultPanel is not affiliated with or endorsed by 1Password.
+MIT for the software. Provider branding is excluded; see [third-party notices](THIRD_PARTY_NOTICES.md). VaultPanel is not affiliated with or endorsed by 1Password or Proton.

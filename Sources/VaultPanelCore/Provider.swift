@@ -7,12 +7,13 @@ public struct ProviderDescriptor: Equatable, Sendable {
     public let setupURL: URL
     public let setupInstructions: String
     public let appBundleID: String
+    public let supportsDomainSearch: Bool
 
     public init(id: String, name: String, logoResource: String, setupURL: URL,
-                setupInstructions: String, appBundleID: String) {
+                setupInstructions: String, appBundleID: String, supportsDomainSearch: Bool = false) {
         self.id = id; self.name = name; self.logoResource = logoResource
         self.setupURL = setupURL; self.setupInstructions = setupInstructions
-        self.appBundleID = appBundleID
+        self.appBundleID = appBundleID; self.supportsDomainSearch = supportsDomainSearch
     }
 }
 
@@ -28,7 +29,7 @@ public struct ProviderAccount: Hashable, Identifiable, Sendable {
 }
 
 public enum CredentialField: String, CaseIterable, Sendable {
-    case username, password
+    case password, username, email
     public var title: String { rawValue.capitalized }
 }
 
@@ -72,18 +73,19 @@ public struct ProviderRegistry: Sendable {
 
 public enum ProviderError: LocalizedError, Equatable {
     case notInstalled, untrustedBinary, noAccounts, invalidResponse, invalidIdentifier
-    case commandFailed, timedOut, outputTooLarge, emptyField
+    case commandFailed, timedOut, outputTooLarge, emptyField, accountChanged
     public var errorDescription: String? {
         switch self {
         case .notInstalled: return "The provider's official CLI is not installed."
         case .untrustedBinary: return "The CLI's signature could not be verified. Install it from the official provider."
-        case .noAccounts: return "No accounts are configured. Sign in to the provider's desktop app and enable CLI integration."
+        case .noAccounts: return "No accounts are configured. Follow the selected provider’s official CLI setup instructions."
         case .invalidResponse: return "The provider returned an unexpected response. Try updating its CLI."
         case .invalidIdentifier: return "This item or account is not available from the selected provider."
-        case .commandFailed: return "The provider couldn't complete this request. Check its desktop app, CLI integration, and any authentication prompt, then retry."
+        case .commandFailed: return "The provider couldn't complete this request. Check the provider’s CLI session and any authentication prompt, then retry."
         case .timedOut: return "The provider did not respond in time. Try again."
         case .outputTooLarge: return "The provider response exceeded the safe size limit."
         case .emptyField: return "That field is empty or unavailable."
+        case .accountChanged: return "The provider session changed. Unlock again to reconnect to the current account."
         }
     }
 }

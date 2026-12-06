@@ -10,6 +10,7 @@ NSStatusItem / SwiftUI popover
    ProviderRegistry
           │
    OnePasswordProvider ── signed official op CLI ── 1Password
+   ProtonPassProvider ── signed official pass-cli ── Proton Pass
 ```
 
 - **VaultPanelCore** contains provider contracts, type-safe metadata, in-memory search, and a cancellable, bounded signed-process runner.
@@ -31,3 +32,15 @@ The official CLI is expected on standard Homebrew/macOS install paths. The signa
 - [Read command](https://www.1password.dev/cli/reference/commands/read)
 
 The fixture suite covers command shapes and response decoding with synthetic values. An actual signed-in 1Password account will be required for live integration acceptance.
+
+
+## Proton Pass adapter
+
+Uses the active session of the official `pass-cli`. The user authenticates or unlocks the CLI separately; VaultPanel does not prompt for or store the provider password, token or session lock code. It verifies the installed official binary's signing chain, identifier and Proton AG team identity. No desktop-app connection is needed.
+
+The adapter checks the current account's ID before and after its read-only catalogue and selected-field requests. It lists accessible vaults and active login summaries with bounded two-vault concurrency. Share and item IDs are scoped to the returned vault and validated; the full-content or export commands are not used. Website URLs and individual fields are not included in the metadata index. Supported copy actions use one selected field (password, username or email) and retain exact whitespace.
+
+- [Official CLI installation](https://protonpass.github.io/pass-cli/get-started/installation/)
+- [Official CLI source](https://github.com/protonpass/pass-cli)
+
+The production metadata adapter was validated against the signed macOS CLI with an existing authenticated account. Automated tests use synthetic fixtures except for an optional, developer-invoked metadata-only acceptance test. No real passwords are needed or printed.

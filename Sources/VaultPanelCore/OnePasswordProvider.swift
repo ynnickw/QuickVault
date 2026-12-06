@@ -7,7 +7,7 @@ public struct OnePasswordProvider: PasswordProvider {
         id: id, name: "1Password", logoResource: "onepassword",
         setupURL: URL(string: "https://developer.1password.com/docs/cli/app-integration/")!,
         setupInstructions: "Install the official 1Password CLI (op), sign in to 1Password for Mac, and enable Settings → Developer → Integrate with 1Password CLI.",
-        appBundleID: "com.1password.1password"
+        appBundleID: "com.1password.1password", supportsDomainSearch: true
     )
     private let runner: any CommandRunning
 
@@ -95,7 +95,7 @@ public struct OnePasswordProvider: PasswordProvider {
 
     public func value(_ field: CredentialField, for item: VaultItem) async throws -> String {
         try assertAccount(item.account)
-        guard Self.validID(item.vaultID), Self.validID(item.itemID), item.fields.contains(field) else {
+        guard Self.validID(item.vaultID), Self.validID(item.itemID), [.username, .password].contains(field), item.fields.contains(field) else {
             throw ProviderError.invalidIdentifier
         }
         let reference = "op://\(item.vaultID)/\(item.itemID)/\(field.rawValue)"

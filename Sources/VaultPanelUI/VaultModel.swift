@@ -53,6 +53,7 @@ import VaultPanelCore
     @Published public var vaultID: String?
     @Published public var favoritesOnly = false
     public var onBusyChanged: ((Bool) -> Void)?
+    public var onProviderChanged: ((String) -> Void)?
 
     private let auth: any DeviceAuthenticating
     private let clipboard: ExpiringClipboard
@@ -63,18 +64,21 @@ import VaultPanelCore
     private var expiryTask: Task<Void, Never>?
 
     public init(registry: ProviderRegistry, authenticator: any DeviceAuthenticating,
-                clipboard: ExpiringClipboard, sessionDuration: TimeInterval = 300) {
+                clipboard: ExpiringClipboard, sessionDuration: TimeInterval = 300, preferredProviderID: String? = nil) {
         precondition(!registry.providers.isEmpty)
         self.registry = registry
         self.auth = authenticator
         self.clipboard = clipboard
         self.sessionDuration = sessionDuration
-        providerID = registry.providers[0].descriptor.id
-        installed = registry.providers[0].isInstalled
+        let initial = preferredProviderID.flatMap { registry.provider(id: $0) }
+            ?? registry.providers.first(where: { $0.isInstalled }) ?? registry.providers[0]
+        providerID = initial.descriptor.id
+        installed = initial.isInstalled
     }
 
-    public convenience init(registry: ProviderRegistry) {
-        self.init(registry: registry, authenticator: MacAuthentication(), clipboard: ExpiringClipboard())
+    public convenience init(registry: ProviderRegistry, preferredProviderID: String? = nil) {
+        self.init(registry: registry, authenticator: MacAuthentication(), clipboard: ExpiringClipboard(),
+                  preferredProviderID: preferredProviderID)
     }
 
     public var provider: any PasswordProvider {
@@ -101,6 +105,7 @@ import VaultPanelCore
         guard id != providerID, registry.provider(id: id) != nil else { return }
         lock()
         providerID = id
+        onProviderChanged?(id)
         checkInstallation()
     }
 
@@ -222,6 +227,7 @@ import VaultPanelCore
 
     private func showError(_ error: Error) {
         // Never surface arbitrary provider error descriptions or subprocess output.
+        if (error as? ProviderError) == .accountChanged { lock() }
         status = (error as? ProviderError)?.localizedDescription ?? "Unable to complete the request. Please retry."
         isError = true
     }
