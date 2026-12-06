@@ -1,5 +1,5 @@
 import XCTest
-@testable import VaultPanelCore
+@testable import QuickVaultCore
 
 private actor FixtureRunner: CommandRunning {
     nonisolated let isInstalled = true
@@ -116,7 +116,7 @@ final class CommandRunnerTests: XCTestCase {
     }
 
     func testOfficialCLISignatureIfProvided() throws {
-        guard let path = ProcessInfo.processInfo.environment["VAULTPANEL_TEST_SIGNED_OP"] else {
+        guard let path = ProcessInfo.processInfo.environment["QUICKVAULT_TEST_SIGNED_OP"] else {
             throw XCTSkip("Optional official CLI binary not supplied")
         }
         XCTAssertTrue(SignedCommandRunner.verifiesSignature(at: URL(fileURLWithPath: path),

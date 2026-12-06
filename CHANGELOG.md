@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — QuickVault
+
+- Replace the app and in-panel icon with the selected original silver vault-drawer concept; regenerate the universal macOS iconset and fixture previews.
+- Rename the application, package, resources, repository documentation and distribution assets to QuickVault.
+- Configure the password provider in a dedicated native Settings window, not the menu-bar popup.
+- Provider integrations and authentication behavior remain unchanged.
+
 ## 0.2.0 — Multi-provider preview
 
 - Add Proton Pass via its official signed CLI and existing authenticated session.

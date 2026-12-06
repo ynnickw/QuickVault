@@ -1,8 +1,8 @@
 import XCTest
 import AppKit
 import SwiftUI
-import VaultPanelCore
-@testable import VaultPanelUI
+import QuickVaultCore
+@testable import QuickVaultUI
 
 @MainActor private final class TestAuthentication: DeviceAuthenticating {
     var result: Bool
@@ -182,7 +182,7 @@ private actor DemoProvider: PasswordProvider {
 
     // A separate test-only render; the released executable has no synthetic sign-in path.
     func testRenderNativePanelsIfRequested() async throws {
-        guard let directory = ProcessInfo.processInfo.environment["VAULTPANEL_PREVIEW_DIR"] else {
+        guard let directory = ProcessInfo.processInfo.environment["QUICKVAULT_PREVIEW_DIR"] else {
             throw XCTSkip("Optional preview directory not supplied")
         }
         _ = NSApplication.shared
@@ -193,9 +193,9 @@ private actor DemoProvider: PasswordProvider {
         let model = VaultModel(registry: ProviderRegistry([DemoProvider(), DemoProvider(isProton: true)]),
             authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board), preferredProviderID: "protonpass")
         let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Providers")
-        func render(_ name: String) throws {
-            let view = NSHostingView(rootView: VaultPanelView(model: model, assets: assets).environment(\.colorScheme, .dark))
-            view.frame = NSRect(x: 0, y: 0, width: 375, height: 560)
+        func render<Content: View>(_ name: String, size: NSSize = NSSize(width: 375, height: 520), content: Content) throws {
+            let view = NSHostingView(rootView: content.environment(\.colorScheme, .dark))
+            view.frame = NSRect(origin: .zero, size: size)
             let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.appearance = NSAppearance(named: .darkAqua)
             window.contentView = view
@@ -207,16 +207,19 @@ private actor DemoProvider: PasswordProvider {
             try png.write(to: out.appendingPathComponent(name + ".png"))
             window.contentView = nil
         }
-        try render("locked")
+        try render("locked", content: QuickVaultView(model: model, assets: assets))
         model.unlock()
         try await waitUntil { model.operation == nil }
-        try render("search")
+        try render("search", content: QuickVaultView(model: model, assets: assets))
         model.selected = model.items[0]
-        try render("detail")
+        try render("detail", content: QuickVaultView(model: model, assets: assets))
         model.switchProvider("onepassword")
         model.unlock()
         try await waitUntil { model.operation == nil }
-        try render("onepassword")
+        try render("onepassword", content: QuickVaultView(model: model, assets: assets))
         model.lock()
+        model.switchProvider("protonpass")
+        try render("settings", size: NSSize(width: 440, height: 380),
+                   content: QuickVaultSettingsView(model: model, assets: assets))
     }
 }

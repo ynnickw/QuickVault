@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import Combine
 import LocalAuthentication
-import VaultPanelCore
+import QuickVaultCore
 
 @MainActor public protocol DeviceAuthenticating: AnyObject {
     func authenticate() async throws -> Bool
@@ -17,7 +17,7 @@ import VaultPanelCore
         self.context = context
         defer { if self.context === context { self.context = nil } }
         return try await context.evaluatePolicy(.deviceOwnerAuthentication,
-            localizedReason: "Unlock VaultPanel to access your chosen password manager.")
+            localizedReason: "Unlock QuickVault to access your chosen password manager.")
     }
     public func cancel() { context?.invalidate(); context = nil }
 }

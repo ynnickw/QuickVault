@@ -13,13 +13,13 @@ NSStatusItem / SwiftUI popover
    ProtonPassProvider ── signed official pass-cli ── Proton Pass
 ```
 
-- **VaultPanelCore** contains provider contracts, type-safe metadata, in-memory search, and a cancellable, bounded signed-process runner.
-- **VaultPanelUI** owns device authentication, session state, clipboard lifetime, search and the native panel. It knows nothing about CLI argument layouts.
-- **VaultPanel** is the AppKit application entry point. It registers reviewed providers and handles system sleep/popup focus transitions.
+- **QuickVaultCore** contains provider contracts, type-safe metadata, in-memory search, and a cancellable, bounded signed-process runner.
+- **QuickVaultUI** owns device authentication, session state, clipboard lifetime, search and the native panel. It knows nothing about CLI argument layouts.
+- **QuickVault** is the AppKit application entry point. It registers reviewed providers and handles system sleep/popup focus transitions.
 
 ## Adding another provider
 
-Implement the `PasswordProvider` protocol with a stable descriptor; explicitly scoped accounts; metadata-only items; and a single-value read method. Add a reviewed, locally bundled official provider logo (include provenance and trademark terms). Register the adapter in the application and add contract tests for authentication errors, ID scoping, metadata-only reads, and cancellation. Never pass user-entered search strings as shell instructions, and never index secret values. Don't load executable plugins or ask for provider master credentials. UI search and authentication should not need provider-specific changes.
+Implement the `PasswordProvider` protocol with a stable descriptor; explicitly scoped accounts; metadata-only items; and a single-value read method. Add a reviewed, locally bundled official provider logo (include provenance and trademark terms). Register the adapter in the application and add contract tests for authentication errors, ID scoping, metadata-only reads, and cancellation. Never pass user-entered search strings as shell instructions, and never index secret values. Don't load executable plugins or ask for provider master credentials. UI search and authentication should not need provider-specific changes. Provider selection is owned by the separate Settings window; the quick-access popup uses the selected provider only.
 
 ## 1Password adapter
 
@@ -36,7 +36,7 @@ The fixture suite covers command shapes and response decoding with synthetic val
 
 ## Proton Pass adapter
 
-Uses the active session of the official `pass-cli`. The user authenticates or unlocks the CLI separately; VaultPanel does not prompt for or store the provider password, token or session lock code. It verifies the installed official binary's signing chain, identifier and Proton AG team identity. No desktop-app connection is needed.
+Uses the active session of the official `pass-cli`. The user authenticates or unlocks the CLI separately; QuickVault does not prompt for or store the provider password, token or session lock code. It verifies the installed official binary's signing chain, identifier and Proton AG team identity. No desktop-app connection is needed.
 
 The adapter checks the current account's ID before and after its read-only catalogue and selected-field requests. It lists accessible vaults and active login summaries with bounded two-vault concurrency. Share and item IDs are scoped to the returned vault and validated; the full-content or export commands are not used. Website URLs and individual fields are not included in the metadata index. Supported copy actions use one selected field (password, username or email) and retain exact whitespace.
 

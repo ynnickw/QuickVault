@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "VaultPanel",
+    name: "QuickVault",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "VaultPanel", targets: ["VaultPanel"])],
+    products: [.executable(name: "QuickVault", targets: ["QuickVault"])],
     targets: [
-        .target(name: "VaultPanelCore"),
-        .target(name: "VaultPanelUI", dependencies: ["VaultPanelCore"]),
-        .executableTarget(name: "VaultPanel", dependencies: ["VaultPanelCore", "VaultPanelUI"]),
-        .testTarget(name: "VaultPanelTests", dependencies: ["VaultPanelCore", "VaultPanelUI"])
+        .target(name: "QuickVaultCore"),
+        .target(name: "QuickVaultUI", dependencies: ["QuickVaultCore"]),
+        .executableTarget(name: "QuickVault", dependencies: ["QuickVaultCore", "QuickVaultUI"]),
+        .testTarget(name: "QuickVaultTests", dependencies: ["QuickVaultCore", "QuickVaultUI"])
     ]
 )

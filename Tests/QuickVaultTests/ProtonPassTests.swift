@@ -1,5 +1,5 @@
 import XCTest
-@testable import VaultPanelCore
+@testable import QuickVaultCore
 
 private actor ProtonFixtureRunner: CommandRunning {
     nonisolated let isInstalled = true
@@ -87,7 +87,7 @@ final class ProtonPassTests: XCTestCase {
     /// Opt-in metadata-only acceptance on a developer's already signed-in CLI.
     /// Do not print titles, accounts, identifiers or any actual secret values.
     func testLiveProtonMetadataIfRequested() async throws {
-        guard ProcessInfo.processInfo.environment["VAULTPANEL_LIVE_PROTON"] == "1" else {
+        guard ProcessInfo.processInfo.environment["QUICKVAULT_LIVE_PROTON"] == "1" else {
             throw XCTSkip("Optional already-authenticated Proton Pass integration not requested")
         }
         let provider = ProtonPassProvider()

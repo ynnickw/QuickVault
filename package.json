@@ -1,6 +1,6 @@
 {
-  "name": "vaultpanel-icon-tooling",
-  "version": "0.2.0",
+  "name": "quickvault-icon-tooling",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Optional design-time artwork export tooling; the macOS app has no Node runtime dependency.",

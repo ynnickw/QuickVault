@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
-import VaultPanelCore
-import VaultPanelUI
+import QuickVaultCore
+import QuickVaultUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let model = VaultModel(
@@ -9,6 +9,7 @@ import VaultPanelUI
         preferredProviderID: UserDefaults.standard.string(forKey: "selectedProvider")
     )
     private let popover = NSPopover()
+    private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var observers: [NSObjectProtocol] = []
     private var keepOpen = false
@@ -18,13 +19,15 @@ import VaultPanelUI
         NSApplication.shared.setActivationPolicy(.accessory)
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
-        item.button?.image = NSImage(systemSymbolName: "lock.rectangle.stack", accessibilityDescription: "VaultPanel")
+        item.button?.image = NSImage(systemSymbolName: "lock.rectangle.stack", accessibilityDescription: "QuickVault")
         item.button?.image?.isTemplate = true
-        item.button?.toolTip = "VaultPanel — password quick access"
+        item.button?.toolTip = "QuickVault — password quick access"
         item.button?.target = self
         item.button?.action = #selector(toggle)
-        popover.contentViewController = NSHostingController(rootView: VaultPanelView(model: model))
-        popover.contentSize = NSSize(width: 375, height: 560)
+        popover.contentViewController = NSHostingController(rootView: QuickVaultView(model: model) { [weak self] in
+            self?.openSettings()
+        })
+        popover.contentSize = NSSize(width: 375, height: 520)
         popover.behavior = .transient
         popover.delegate = self
         model.onBusyChanged = { [weak self] busy in self?.busyChanged(busy) }
@@ -36,7 +39,9 @@ import VaultPanelUI
                 Task { @MainActor in self?.closeAndLock() }
             })
         }
-        if CommandLine.arguments.contains("--show") {
+        if CommandLine.arguments.contains("--settings") {
+            DispatchQueue.main.async { [weak self] in self?.openSettings() }
+        } else if CommandLine.arguments.contains("--show") {
             DispatchQueue.main.async { [weak self] in self?.toggle() }
         }
     }
@@ -47,9 +52,29 @@ import VaultPanelUI
             keepOpen = false; restorePending = false
             popover.performClose(nil)
         } else {
+            settingsWindow?.orderOut(nil)
             model.open()
             showPanel()
         }
+    }
+
+    private func openSettings() {
+        guard model.operation == nil else { return }
+        keepOpen = false; restorePending = false
+        popover.performClose(nil)
+        model.checkInstallation()
+        if settingsWindow == nil {
+            let controller = NSHostingController(rootView: QuickVaultSettingsView(model: model))
+            let window = NSWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable]
+            window.title = "QuickVault Settings"
+            window.isReleasedWhenClosed = false
+            window.setContentSize(NSSize(width: 440, height: 380))
+            window.center()
+            settingsWindow = window
+        }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     private func showPanel() {
@@ -87,6 +112,7 @@ import VaultPanelUI
         keepOpen = false; restorePending = false
         model.lock()
         popover.close()
+        settingsWindow?.orderOut(nil)
     }
     func applicationWillTerminate(_ notification: Notification) { closeAndLock() }
 }

@@ -1,10 +1,10 @@
 <div align="center">
-  <img src="docs/vaultpanel-icon.png" width="112" height="112" alt="VaultPanel app icon">
-  <h1>VaultPanel</h1>
+  <img src="docs/quickvault-icon.png" width="112" height="112" alt="QuickVault app icon">
+  <h1>QuickVault</h1>
   <p><strong>Your passwords, your provider.</strong></p>
   <p>Native macOS menu-bar quick access for the password manager you already use.</p>
-  <p><a href="https://github.com/ynnickw/vaultpanel/releases">Download releases</a> · <a href="#getting-started">Getting started</a> · <a href="docs/providers.md">Provider architecture</a></p>
-  <a href="https://github.com/ynnickw/vaultpanel/actions/workflows/ci.yml"><img src="https://github.com/ynnickw/vaultpanel/actions/workflows/ci.yml/badge.svg" alt="macOS CI"></a>
+  <p><a href="https://github.com/ynnickw/QuickVault/releases">Download releases</a> · <a href="#getting-started">Getting started</a> · <a href="docs/providers.md">Provider architecture</a></p>
+  <a href="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml"><img src="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml/badge.svg" alt="macOS CI"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-252b31" alt="macOS 14 or later">
   <img src="https://img.shields.io/badge/license-MIT-248c8f" alt="MIT license">
 </div>
@@ -13,19 +13,19 @@
   <img src="docs/screenshots/search.png" width="310" alt="Native search panel with example logins">
   <img src="docs/screenshots/detail.png" width="310" alt="Selected login with copy actions">
 </p>
-<p align="center"><sub>Actual SwiftUI renders using invented demonstration data. No real vault contents.</sub></p>
+<p align="center"><sub>Actual SwiftUI renders using invented demonstration data. No real vault contents. <a href="docs/screenshots/settings.png">View provider settings.</a></sub></p>
 
-VaultPanel is not a password manager. It is a read-only, local interface over your chosen manager's supported integration. It does not migrate your vault or replace the provider's authentication.
+QuickVault is not a password manager. It is a read-only, local interface over your chosen manager's supported integration. It does not migrate your vault or replace the provider's authentication.
 
 ## What you get
 
 - A native menu-bar popup with instant search by title or vault, plus favorites and keyboard navigation. Website-domain search is available where the provider exposes domain metadata.
-- Provider, account and vault switching, with official provider product logos.
+- Provider selection in a separate native Settings window, plus account and vault switching with official provider product logos.
 - Copy the username, password, or supported email field of a selected item without bringing the provider's vault window to the foreground.
 - Local macOS authentication; the panel stays open while a system or provider authorization prompt is displayed.
 - Five-minute local unlock window, manual locking, and memory/clipboard cleanup on lock or sleep.
 - Concealed clipboard metadata and best-effort clearing after 30 seconds if unchanged.
-- Optional launch at login, no runtime package dependencies, and no background network service run by VaultPanel.
+- Optional launch at login, no runtime package dependencies, and no background network service run by QuickVault.
 
 ## Providers
 
@@ -44,21 +44,21 @@ The architecture is provider-independent; both providers are registered in this 
 
 1. Install `op` from the [official CLI guide](https://developer.1password.com/docs/cli/get-started/).
 2. Sign in to 1Password for Mac, then enable **Settings → Developer → Integrate with 1Password CLI**. See [desktop integration](https://developer.1password.com/docs/cli/app-integration/).
-3. Select 1Password in VaultPanel, unlock with macOS authentication, and authorize the provider's own prompt if requested. Select an account if necessary.
+3. Choose 1Password in QuickVault’s Settings, unlock with macOS authentication, and authorize the provider's own prompt if requested. Select an account if necessary.
 
 ### Proton Pass
 
 1. Install the official `pass-cli` via the [CLI installation guide](https://protonpass.github.io/pass-cli/get-started/installation/) (requires a plan with CLI access).
 2. Authenticate through the official CLI in your terminal. If you use a CLI session lock, unlock it through the CLI.
-3. Select Proton Pass in VaultPanel and unlock with macOS authentication. VaultPanel uses the existing CLI session; the Proton Pass desktop app does not need to remain open.
+3. Choose Proton Pass in QuickVault’s Settings, then unlock with macOS authentication. QuickVault uses the existing CLI session; the Proton Pass desktop app does not need to remain open.
 
-Proton Pass's metadata-only list does not expose website URLs, so title/vault search is available without reading secret fields. The two providers maintain independent sessions. Switching providers clears the current catalogue and clipboard owned by VaultPanel, then requires a new local unlock.
+Proton Pass's metadata-only list does not expose website URLs, so title/vault search is available without reading secret fields. The two providers maintain independent sessions. Switching providers clears the current catalogue and clipboard owned by QuickVault, then requires a new local unlock.
 
-### Open VaultPanel
+### Open QuickVault
 
-Obtain VaultPanel from [GitHub Releases](https://github.com/ynnickw/vaultpanel/releases) or build it locally. Launch it and select its stacked-lock icon in the macOS menu bar. Choose your provider, authenticate, and search. Click a login (or press Return), then explicitly select a copy action.
+Obtain QuickVault from [GitHub Releases](https://github.com/ynnickw/QuickVault/releases) or build it locally. Launch it and select its stacked-lock icon in the macOS menu bar. Open **⋯ → Settings…** to select your provider; return to the menu bar, authenticate, and search. Click a login (or press Return), then explicitly select a copy action.
 
-VaultPanel never asks for a provider password, Secret Key, or API token. Setup errors link to official provider documentation.
+QuickVault never asks for a provider password, Secret Key, or API token. Setup errors link to official provider documentation.
 
 ### Preview release notes
 
@@ -71,15 +71,15 @@ The downloadable universal app is ad-hoc signed, not Developer ID–signed or no
 Install Xcode Command Line Tools (macOS 14+ with Xcode 15.2+).
 
 ```sh
-git clone https://github.com/ynnickw/vaultpanel.git
-cd vaultpanel
+git clone https://github.com/ynnickw/QuickVault.git
+cd QuickVault
 swift test
-./scripts/package.sh 0.2.0
+./scripts/package.sh 0.3.0
 ```
 
 The script builds both Intel and Apple Silicon binaries, combines them into a universal app, verifies the bundle signature and produces a ZIP and matching SHA-256 checksum in `dist/`. Extract and open the app bundle. For a Developer ID distribution build, supply a valid `SIGN_IDENTITY`; notarization must be performed separately.
 
-Tests use invented credentials and a private test pasteboard, not your real clipboard or password vault. Re-render the actual UI with `VAULTPANEL_PREVIEW_DIR="$PWD/docs/screenshots" swift test`.
+Tests use invented credentials and a private test pasteboard, not your real clipboard or password vault. Re-render the actual UI with `QUICKVAULT_PREVIEW_DIR="$PWD/docs/screenshots" swift test`.
 
 ## Security and design
 
@@ -87,11 +87,11 @@ Tests use invented credentials and a private test pasteboard, not your real clip
 - Uses provider-issued account/vault/item IDs and requests only the selected field.
 - Verifies the CLI's Apple code signature and vendor team identity; no shell, arbitrary command strings, credentials in arguments, or inherited token/debug variables.
 - No vault cache on disk, analytics, application network calls, or favicon lookups derived from your saved websites. The selected provider ID and optional login-item preference are the only app preferences.
-- Provider authentication and storage remain the provider's responsibility. VaultPanel's lock is local and does not sign out the provider or revoke an independently authorized CLI session.
+- Provider authentication and storage remain the provider's responsibility. QuickVault's lock is local and does not sign out the provider or revoke an independently authorized CLI session.
 - Clipboard clearing is best-effort: another app may capture a copied value, and system memory is not guaranteed to be securely zeroed. Protect your device, provider session, and clipboard history.
 
 See [security policy](SECURITY.md), [provider architecture](docs/providers.md), [icon generation](docs/icon-generation/README.md), and [contributing](CONTRIBUTING.md) for details.
 
 ## License
 
-MIT for the software. Provider branding is excluded; see [third-party notices](THIRD_PARTY_NOTICES.md). VaultPanel is not affiliated with or endorsed by 1Password or Proton.
+MIT for the software. Provider branding is excluded; see [third-party notices](THIRD_PARTY_NOTICES.md). QuickVault is not affiliated with or endorsed by 1Password or Proton.

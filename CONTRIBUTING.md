@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in VaultPanel. We welcome UI/accessibility improvements, bug fixes, safe provider integrations, and documentation.
+Thanks for your interest in QuickVault. We welcome UI/accessibility improvements, bug fixes, safe provider integrations, and documentation.
 
 - Build and run `swift test` before submitting a PR.
 - No runtime dependency is preferred. Discuss new dependencies and integrations before adding them.
