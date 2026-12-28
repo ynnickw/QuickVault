@@ -5,10 +5,15 @@ private actor ProtonFixtureRunner: CommandRunning {
     nonisolated let isInstalled = true
     private let outputs: [Data]
     private(set) var calls: [[String]] = []
-    init(_ outputs: [String]) { self.outputs = outputs.map { Data($0.utf8) } }
+    private let duringView: @Sendable () throws -> Void
+    init(_ outputs: [String], duringView: @escaping @Sendable () throws -> Void = {}) {
+        self.outputs = outputs.map { Data($0.utf8) }
+        self.duringView = duringView
+    }
     func run(_ arguments: [String], maximumBytes: Int) async throws -> Data {
         let index = calls.count
         calls.append(arguments)
+        if arguments.starts(with: ["item", "view"]) { try duringView() }
         guard outputs.indices.contains(index) else { throw ProviderError.commandFailed }
         return outputs[index]
     }
@@ -79,6 +84,65 @@ final class ProtonPassTests: XCTestCase {
         catch { XCTAssertEqual(error as? ProviderError, .accountChanged) }
         let calls = await runner.calls
         XCTAssertEqual(calls, [["info", "--output", "json"]])
+    }
+
+    private func fixtureSession() throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("synthetic".utf8).write(to: file, options: .atomic)
+        addTeardownBlock { try FileManager.default.removeItem(at: file) }
+        return file
+    }
+
+    func testStableVerifiedSessionOnlyRequestsSelectedField() async throws {
+        let file = try fixtureSession()
+        let runner = ProtonFixtureRunner([info, vaults, logins, info, "  sample \n", "other\n"])
+        let provider = ProtonPassProvider(runner: runner, sessionFile: file)
+        let account = try await provider.accounts()[0]
+        let item = try await provider.initialItems(account: account)[0]
+        let first = try await provider.value(.password, for: item)
+        let second = try await provider.value(.password, for: item)
+        XCTAssertEqual(first, "  sample ")
+        XCTAssertEqual(second, "other")
+        let calls = await runner.calls
+        XCTAssertEqual(calls.map { $0[0] }, ["info", "vault", "item", "info", "item", "item"])
+        XCTAssertTrue(calls.suffix(2).allSatisfy { $0.contains("password") && $0.contains("--item-id=item_1=") })
+    }
+
+    func testReplacedSessionRequiresLiveCheckBeforeField() async throws {
+        let file = try fixtureSession()
+        let runner = ProtonFixtureRunner([info, switched])
+        let provider = ProtonPassProvider(runner: runner, sessionFile: file)
+        let account = try await provider.accounts()[0]
+        let item = VaultItem(account: account, vaultID: "share_A=", vaultName: "Work", itemID: "item1", title: "Demo")
+        try Data("different".utf8).write(to: file, options: .atomic)
+        do { _ = try await provider.value(.password, for: item); XCTFail("Expected changed account rejection") }
+        catch { XCTAssertEqual(error as? ProviderError, .accountChanged) }
+        let calls = await runner.calls
+        XCTAssertEqual(calls.map { $0[0] }, ["info", "info"])
+    }
+
+    func testSessionReplacedDuringReadDiscardsResult() async throws {
+        let file = try fixtureSession()
+        let runner = ProtonFixtureRunner([info, "ignored\n"]) {
+            try Data("different".utf8).write(to: file, options: .atomic)
+        }
+        let provider = ProtonPassProvider(runner: runner, sessionFile: file)
+        let account = try await provider.accounts()[0]
+        let item = VaultItem(account: account, vaultID: "share_A=", vaultName: "Work", itemID: "item1", title: "Demo")
+        do { _ = try await provider.value(.password, for: item); XCTFail("Expected changed session rejection") }
+        catch { XCTAssertEqual(error as? ProviderError, .accountChanged) }
+    }
+
+    func testCLILockKeepsBothLiveChecksEvenWithStableFile() async throws {
+        let file = try fixtureSession()
+        let locked = #"{"id":"person1","session_has_lock":true}"#
+        let runner = ProtonFixtureRunner([locked, locked, "test", locked])
+        let provider = ProtonPassProvider(runner: runner, sessionFile: file)
+        let account = try await provider.accounts()[0]
+        let item = VaultItem(account: account, vaultID: "share_A=", vaultName: "Work", itemID: "item1", title: "Demo")
+        _ = try await provider.value(.password, for: item)
+        let calls = await runner.calls
+        XCTAssertEqual(calls.map { $0[0] }, ["info", "info", "item", "info"])
     }
 
     func testSessionChangeRejectedAfterRead() async throws {

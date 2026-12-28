@@ -24,7 +24,8 @@ import QuickVaultUI
         item.button?.toolTip = "QuickVault — password quick access"
         item.button?.target = self
         item.button?.action = #selector(toggle)
-        popover.contentViewController = NSHostingController(rootView: QuickVaultView(model: model, onResize: { [weak self] size in
+        popover.contentViewController = NSHostingController(rootView: QuickVaultView(model: model,
+            icons: ProjectIcons(directory: ProjectIcons.localDirectory), onResize: { [weak self] size in
             self?.popover.contentSize = size
         }) { [weak self] in
             self?.openSettings()

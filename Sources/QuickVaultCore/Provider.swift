@@ -23,6 +23,8 @@ public struct ProviderAccount: Hashable, Identifiable, Sendable {
     public let label: String
     /// Opt in only if account discovery confirms the current provider session.
     public let canResumeCatalogue: Bool
+    // Bound to this specific account discovery. Discarded with the in-memory catalogue.
+    var sessionRevision: SessionRevision?
     public var id: String { providerID + ":" + accountID }
 
     public init(providerID: String, accountID: String, label: String, canResumeCatalogue: Bool = false) {

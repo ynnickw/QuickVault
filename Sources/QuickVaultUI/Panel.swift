@@ -7,22 +7,25 @@ extension VaultModel {
         if !installed { return NSSize(width: 340, height: 224) }
         if !unlocked { return NSSize(width: 308, height: status == nil ? 126 : 158) }
         if account == nil && operation != .connecting { return NSSize(width: 360, height: accounts.isEmpty ? 172 : 274) }
-        return NSSize(width: 394, height: 406)
+        return NSSize(width: 408, height: 410)
     }
 }
 
 public struct QuickVaultView: View {
     @ObservedObject var model: VaultModel
+    @ObservedObject private var icons: ProjectIcons
     @FocusState private var searchFocused: Bool
     @State private var showingDetails = false
     private let icon: NSImage?
     private let onOpenSettings: () -> Void
     private let onResize: (NSSize) -> Void
 
-    public init(model: VaultModel, assets: URL? = Bundle.main.resourceURL?.appendingPathComponent("Providers"),
+    @MainActor public init(model: VaultModel, assets: URL? = Bundle.main.resourceURL?.appendingPathComponent("Providers"),
+                icons: ProjectIcons? = nil,
                 showingDetails: Bool = false, onResize: @escaping (NSSize) -> Void = { _ in },
                 onOpenSettings: @escaping () -> Void = {}) {
         self.model = model
+        self.icons = icons ?? ProjectIcons()
         self._showingDetails = State(initialValue: showingDetails)
         self.icon = assets.flatMap { NSImage(contentsOf: $0.deletingLastPathComponent().appendingPathComponent("QuickVault.png")) }
         self.onResize = onResize
@@ -75,6 +78,9 @@ public struct QuickVaultView: View {
                 }
                 Button("Refresh logins") { model.refresh() }
                     .keyboardShortcut("r").disabled(model.operation != nil)
+                if !showingDetails {
+                    Button("Lock QuickVault") { model.lock() }.keyboardShortcut("l")
+                }
                 Divider()
             }
             Button("Settings…") { onOpenSettings() }
@@ -175,6 +181,36 @@ public struct QuickVaultView: View {
         }.padding(16)
     }
 
+    private var projectPicker: some View {
+        let current = model.vaults.first { $0.id == model.vaultID }
+        return Menu {
+            Picker("Project", selection: $model.vaultID) {
+                Text("All projects").tag(String?.none)
+                ForEach(model.vaults, id: \.id) { vault in
+                    Label {
+                        Text(vault.name)
+                    } icon: {
+                        if let image = icons.image(for: vault.name) {
+                            Image(nsImage: image)
+                        } else {
+                            Image(systemName: "person.crop.circle")
+                        }
+                    }.tag(Optional(vault.id))
+                }
+            }.pickerStyle(.inline)
+            Divider()
+            Toggle("Favorites only", isOn: $model.favoritesOnly)
+            if let current {
+                Button("Change project icon…") { icons.choose(for: current.name) }
+            }
+        } label: {
+            Text((model.favoritesOnly ? "★ " : "") + (current?.name ?? "All projects"))
+                .font(.callout.weight(.medium)).lineLimit(1)
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .foregroundStyle(.secondary).disabled(model.operation != nil)
+    }
+
     private var search: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -185,50 +221,35 @@ public struct QuickVaultView: View {
                     .onKeyPress(.downArrow) { moveSelection(by: 1); return .handled }
                     .onKeyPress(.upArrow) { moveSelection(by: -1); return .handled }
                     .onAppear { focusSearch() }
-                    .accessibilityLabel("Search logins and vaults")
+                    .accessibilityLabel("Search logins and projects")
+                    .disabled(model.operation?.isCopying == true)
                 if !model.query.isEmpty {
                     Button { model.query = ""; focusSearch() } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    }.buttonStyle(.plain).accessibilityLabel("Clear search")
+                    }.buttonStyle(.plain).accessibilityLabel("Clear search").disabled(model.operation != nil)
                 }
-                lockButton
+                projectPicker
                 menu
             }.frame(height: 49).padding(.horizontal, 15)
             Divider()
-            HStack(spacing: 8) {
-                Menu {
-                    Button("All vaults") { model.vaultID = nil }
-                    ForEach(model.vaults, id: \.id) { vault in
-                        Button(vault.name) { model.vaultID = vault.id }
-                    }
-                } label: {
-                    Text(model.vaults.first { $0.id == model.vaultID }?.name ?? "All vaults")
-                        .font(.callout.weight(.medium)).lineLimit(1)
-                }.menuStyle(.borderlessButton).fixedSize()
-                Button { model.favoritesOnly.toggle() } label: {
-                    Image(systemName: model.favoritesOnly ? "star.fill" : "star")
-                        .frame(width: 24, height: 24)
-                }.buttonStyle(.plain).help("Favorites only").accessibilityLabel("Favorites only")
-                Spacer()
-                if model.operation == .loading || model.operation == .connecting {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Text("\(model.filtered.count)").monospacedDigit().font(.caption)
-                }
-                Button { model.refresh() } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 22, height: 26)
-                }.buttonStyle(.plain).disabled(model.operation != nil)
-                    .help("Refresh logins (⌘R)").accessibilityLabel("Refresh logins")
-            }.foregroundStyle(.secondary).frame(height: 35).padding(.horizontal, 15)
             if model.filtered.isEmpty {
                 VStack(spacing: 10) {
                     if model.operation == .loading || model.operation == .connecting {
+                        ProgressView().controlSize(.small)
                         Text(model.operation?.message ?? "")
                     } else if model.isError {
                         Button("Retry") { model.refresh() }
                     } else {
                         Image(systemName: "magnifyingglass").font(.title2)
                         Text("No matching logins")
+                        if model.favoritesOnly || model.vaultID != nil || !model.query.isEmpty {
+                            Button("Clear filters") {
+                                model.query = ""
+                                model.vaultID = nil
+                                model.favoritesOnly = false
+                                focusSearch()
+                            }
+                        }
                     }
                 }.foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -244,31 +265,34 @@ public struct QuickVaultView: View {
             ScrollView {
                 LazyVStack(spacing: 1) {
                     ForEach(model.filtered) { item in
-                        HStack(spacing: 0) {
-                            Button {
-                                model.selected = item
-                                showingDetails = true
-                            } label: {
-                                LoginTitle(item: item)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .frame(height: 46).contentShape(Rectangle())
-                            }.buttonStyle(.plain).help(item.title)
-                            ForEach(CredentialField.allCases.reversed().filter(item.fields.contains), id: \.self) { field in
-                                CopyButton(item: item, field: field, model: model)
+                        LoginRow(item: item, icon: icons.image(for: item.vaultName), selected: active == item,
+                                 showProjectName: model.vaultID == nil,
+                                 copyPassword: { model.quickCopy(.password, item: item) },
+                                 copyEmail: { model.copyShownEmail(item) },
+                                 details: { showDetails(item) })
+                        .contextMenu {
+                            ForEach(item.fields, id: \.self) { field in
+                                Button("Copy \(field.rawValue)") { model.quickCopy(field, item: item) }
                             }
+                            Divider()
+                            Button("Login details") { showDetails(item) }
+                            Button("Change project icon…") { icons.choose(for: item.vaultName) }
                         }
                         .disabled(model.operation != nil)
-                        .padding(.leading, 10).padding(.trailing, 5)
-                        .background(active == item ? Color.primary.opacity(0.085) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 8))
                         .id(item.id)
                     }
-                }.padding(.horizontal, 6).padding(.bottom, 5)
+                }.padding(.horizontal, 6).padding(.vertical, 5)
             }
             .onChange(of: active?.id, initial: true) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
         }
+    }
+
+    private func showDetails(_ item: VaultItem) {
+        guard model.operation == nil, model.filtered.contains(item) else { return }
+        model.selected = item
+        showingDetails = true
     }
 
     private func detail(_ item: VaultItem) -> some View {
@@ -280,11 +304,14 @@ public struct QuickVaultView: View {
                 lockButton
                 menu
             }
-            VStack(alignment: .leading, spacing: 5) {
-                Text(item.title).font(.headline).lineLimit(4)
-                if !item.title.hasPrefix(item.vaultName + " · ") || !item.domains.isEmpty {
-                    Text(([item.vaultName] + item.domains.prefix(1)).joined(separator: " · "))
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 10) {
+                ProjectAvatar(name: item.vaultName, image: icons.image(for: item.vaultName), size: 38)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title).font(.headline).lineLimit(4)
+                    if !item.title.components(separatedBy: " · ").contains(item.vaultName) || !item.domains.isEmpty {
+                        Text(([item.vaultName] + item.domains.prefix(1)).joined(separator: " · "))
+                            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
             }
             VStack(spacing: 0) {
@@ -308,29 +335,32 @@ public struct QuickVaultView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             if case .copying(let field) = model.operation {
                 ProgressView().controlSize(.small)
                 Text("Copying \(field.rawValue)…")
+                Spacer()
+                Button("Cancel") { model.cancelCopy() }.keyboardShortcut(.cancelAction)
             } else if let status = model.status {
                 Image(systemName: model.isError ? "exclamationmark.circle" : "checkmark")
                 Text(status).lineLimit(3)
             } else if showingDetails {
                 Text("Clipboard clears after 30 seconds")
             } else if let active {
-                ForEach(CredentialField.allCases.filter(active.fields.contains), id: \.self) { field in
+                ForEach(CredentialField.allCases.reversed().filter(active.fields.contains), id: \.self) { field in
+                    if field == .password { Spacer(minLength: 0) }
                     Button { copyActive(field) } label: {
                         HStack(spacing: 4) {
-                            Text(field.shortcut).fontWeight(.medium).foregroundStyle(.primary)
-                            Text(field.title)
+                            Text(field == .password ? "Copy password" : field.title)
+                            Text(field.shortcut).fontWeight(.medium).foregroundStyle(.secondary)
                         }.frame(height: 29).contentShape(Rectangle())
-                    }.buttonStyle(.plain).copyShortcut(field)
+                    }.buttonStyle(.plain).foregroundStyle(field == .password ? .primary : .secondary).copyShortcut(field)
                         .accessibilityLabel("Copy " + field.rawValue)
                 }
             }
         }
-        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: model.isError ? 56 : 34, alignment: .leading)
+        .font(.system(size: 11.5)).padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: model.isError ? 56 : 38, alignment: .leading)
     }
 
     private func focusSearch() {
@@ -351,22 +381,75 @@ public struct QuickVaultView: View {
     }
 }
 
-private struct LoginTitle: View {
+private struct LoginRow: View {
     let item: VaultItem
+    let icon: NSImage?
+    let selected: Bool
+    let showProjectName: Bool
+    let copyPassword: () -> Void
+    let copyEmail: () -> Void
+    let details: () -> Void
+    @State private var hovering = false
+    @State private var hoveringAddress = false
+    @State private var hoveringService = false
 
     var body: some View {
-        let parts = item.title.components(separatedBy: " · ")
-        let projectFirst = parts.count >= 3 && parts.first == item.vaultName
-        let title = projectFirst ? parts.dropFirst().dropLast().joined(separator: " · ") : item.title
-        let subtitle = projectFirst ? item.vaultName + " · " + (parts.last ?? "")
-            : ([item.vaultName] + item.domains.prefix(1)).joined(separator: " · ")
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                if item.favorite { Image(systemName: "star.fill").font(.caption2) }
-                Text(title).fontWeight(.medium)
+        let label = LoginLabel(item)
+        HStack(spacing: 10) {
+            Button(action: details) {
+                ProjectAvatar(name: item.vaultName, image: icon)
             }
-            Text(subtitle).font(.caption).foregroundStyle(.secondary)
-        }.lineLimit(1).truncationMode(.middle)
+            .accessibilityLabel("Details for \(item.title) in \(item.vaultName)")
+            .help("Login details · \(item.title)")
+            VStack(alignment: .leading, spacing: 0) {
+                Button(action: copyPassword) {
+                    HStack(spacing: 4) {
+                        Text(label.service).font(.system(size: 13, weight: .medium))
+                        if item.favorite { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.secondary) }
+                        if hoveringService {
+                            Image(systemName: "key").font(.system(size: 11)).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(height: label.subtitle == nil ? 44 : 20, alignment: label.subtitle == nil ? .leading : .bottomLeading)
+                    .contentShape(Rectangle())
+                }
+                .onHover { hoveringService = $0 }
+                .help("Copy password · \(item.title)")
+                .accessibilityLabel("Copy password for \(item.title)")
+                if let email = label.shownEmail {
+                    Button(action: copyEmail) {
+                        Text(email).underline(hoveringAddress)
+                            .foregroundStyle(hoveringAddress ? .primary : .secondary)
+                            .frame(height: 20, alignment: .center)
+                            .contentShape(Rectangle())
+                    }
+                    .font(.system(size: 12))
+                    .onHover { hoveringAddress = $0 }
+                    .help("Copy displayed address · \(email)")
+                    .accessibilityLabel("Copy displayed address \(email)")
+                } else if let subtitle = label.subtitle {
+                    Text(subtitle).font(.system(size: 12)).foregroundStyle(.secondary).frame(height: 20)
+                }
+            }
+            .truncationMode(.middle)
+            if showProjectName {
+                Button(action: details) {
+                    Text(item.vaultName).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        .frame(maxWidth: 110, alignment: .trailing).contentShape(Rectangle())
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .help("Login details · \(item.title)")
+            }
+        }
+        .buttonStyle(.plain)
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(height: 51)
+        .background(Color.primary.opacity(hovering ? 0.105 : selected ? 0.07 : 0),
+                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
     }
 }
 
@@ -394,26 +477,5 @@ private extension CredentialField {
         case .username: return "⌘U"
         case .email: return "⌘E"
         }
-    }
-}
-
-private struct CopyButton: View {
-    let item: VaultItem
-    let field: CredentialField
-    @ObservedObject var model: VaultModel
-    @State private var hovered = false
-
-    var body: some View {
-        Button { model.quickCopy(field, item: item) } label: {
-            Image(systemName: field.symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(hovered ? .primary : .secondary)
-                .frame(width: 30, height: 28)
-                .background(hovered ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).onHover { hovered = $0 }
-        .help("Copy \(field.rawValue) (\(field.shortcut))")
-        .accessibilityLabel("Copy \(field.rawValue) for \(item.title)")
     }
 }

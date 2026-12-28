@@ -144,6 +144,88 @@ private actor DemoProvider: PasswordProvider {
         model.lock()
     }
 
+    func testLoginLabelsKeepServiceRoleProjectAndAccountDistinct() {
+        let account = ProviderAccount(providerID: "sample", accountID: "1", label: "Sample")
+        func label(_ title: String) -> LoginLabel {
+            LoginLabel(VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "1", title: title))
+        }
+        let current = label("Work · Console · Production · Default · name+team@example.com")
+        XCTAssertEqual(current.service, "Console · Production · Default")
+        XCTAssertEqual(current.shownEmail, "name+team@example.com")
+        XCTAssertEqual(current.subtitle, current.shownEmail)
+        let legacy = label("Console · sample@example.com · Entry 2 · Work")
+        XCTAssertEqual(legacy.service, "Console · Entry 2")
+        XCTAssertEqual(legacy.shownEmail, "sample@example.com")
+        XCTAssertEqual(label("Console · alias · Entry 2 · Work").subtitle, "alias")
+        XCTAssertNil(label("Console · me@example.com (review) · Work").shownEmail)
+        XCTAssertNil(label("Console · https://me@example.com · Work").shownEmail)
+        XCTAssertNil(label("Console").subtitle)
+    }
+
+    func testCopyDisplayedEmailImmediatelyWithoutReadingProvider() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        let item = try XCTUnwrap(model.items.first)
+        var copies = 0
+        model.onCopied = { copies += 1 }
+        model.vaultID = "personal"
+        model.copyShownEmail(item)
+        XCTAssertEqual(copies, 0)
+        model.vaultID = "work"
+        model.copyShownEmail(item)
+        XCTAssertEqual(copies, 1)
+        XCTAssertEqual(model.selected, item)
+        XCTAssertEqual(board.string(forType: .string), "alex@example.com")
+        model.lock()
+        model.copyShownEmail(item)
+        XCTAssertEqual(copies, 1)
+        XCTAssertNil(board.string(forType: .string))
+        let reads = await provider.reads
+        XCTAssertTrue(reads.isEmpty)
+    }
+
+    func testCancelAndNewerClipboardDataWinOverPendingCopy() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(delay: 100_000_000, isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        let item = try XCTUnwrap(model.items.first)
+        model.quickCopy(.password, item: item)
+        model.cancelCopy()
+        XCTAssertNil(model.operation)
+        XCTAssertTrue(model.unlocked)
+        model.quickCopy(.email, item: item)
+        board.clearContents()
+        board.setString("more recent", forType: .string)
+        try await waitUntil { model.operation == nil }
+        XCTAssertTrue(model.isError)
+        model.lock()
+        XCTAssertEqual(board.string(forType: .string), "more recent")
+    }
+
+    func testProjectIconPersistsLocallyAndIsScopedToName() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let icons = ProjectIcons(directory: directory)
+        let artwork = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("Resources/QuickVault.png")
+        try icons.set(artwork, for: "../Demo")
+        XCTAssertNotNil(icons.image(for: "../Demo"))
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        XCTAssertEqual(files.count, 1)
+        let reopened = ProjectIcons(directory: directory)
+        XCTAssertNotNil(reopened.image(for: "../demo"))
+        XCTAssertNil(reopened.image(for: "Demo"))
+    }
+
     func testCancelledAuthNeverLoads() async throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }

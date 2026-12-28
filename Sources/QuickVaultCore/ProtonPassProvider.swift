@@ -1,4 +1,28 @@
 import Foundation
+import Darwin
+
+/// A local change detector for the CLI session last verified by signed 'info'.
+/// Only stat the file. Never open, decode or copy the CLI's session data.
+struct SessionRevision: Hashable, Sendable {
+    private let volume: dev_t
+    private let inode: ino_t
+    private let size: off_t
+    private let seconds, nanoseconds, modified, modifiedNanos: Int
+
+    init?(file: URL?) {
+        var attributes = stat()
+        guard let file, lstat(file.path, &attributes) == 0,
+              attributes.st_mode & S_IFMT == S_IFREG,
+              attributes.st_uid == geteuid(), attributes.st_size > 0 else { return nil }
+        volume = attributes.st_dev
+        inode = attributes.st_ino
+        size = attributes.st_size
+        seconds = attributes.st_ctimespec.tv_sec
+        nanoseconds = attributes.st_ctimespec.tv_nsec
+        modified = attributes.st_mtimespec.tv_sec
+        modifiedNanos = attributes.st_mtimespec.tv_nsec
+    }
+}
 
 /// Read-only access to the user's existing Proton Pass CLI session. The desktop
 /// application is not required; sign-in and any CLI session lock remain with Proton.
@@ -12,12 +36,19 @@ public struct ProtonPassProvider: PasswordProvider {
         appBundleID: "me.proton.pass.electron"
     )
     private let runner: any CommandRunning
+    private let sessionFile: URL?
 
     public init() {
         runner = SignedCommandRunner(paths: ["/opt/homebrew/bin/pass-cli", "/usr/local/bin/pass-cli"],
                                      requirement: Self.signatureRequirement)
+        sessionFile = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+            .appendingPathComponent("Library/Application Support/proton-pass-cli/.session/session.json")
     }
-    public init(runner: any CommandRunning) { self.runner = runner }
+    public init(runner: any CommandRunning) { self.init(runner: runner, sessionFile: nil) }
+    init(runner: any CommandRunning, sessionFile: URL?) {
+        self.runner = runner
+        self.sessionFile = sessionFile
+    }
     public var isInstalled: Bool { runner.isInstalled }
 
     private struct InfoDTO: Decodable {
@@ -54,12 +85,17 @@ public struct ProtonPassProvider: PasswordProvider {
     }
 
     private func currentAccount() async throws -> ProviderAccount {
+        let before = SessionRevision(file: sessionFile)
         let data = try await runner.run(["info", "--output", "json"], maximumBytes: 1_048_576)
         guard let info = try? JSONDecoder().decode(InfoDTO.self, from: data),
               !info.id.isEmpty, info.id.utf8.count <= 256 else { throw ProviderError.invalidResponse }
         let label = [info.email, info.username].compactMap { $0 }.first(where: { !$0.isEmpty }) ?? "Proton Pass account"
-        return ProviderAccount(providerID: descriptor.id, accountID: info.id, label: label,
-                               canResumeCatalogue: info.session_has_lock == false)
+        var account = ProviderAccount(providerID: descriptor.id, accountID: info.id, label: label,
+                                      canResumeCatalogue: info.session_has_lock == false)
+        if account.canResumeCatalogue, let before, before == SessionRevision(file: sessionFile) {
+            account.sessionRevision = before
+        }
+        return account
     }
 
     private func verifyAccount(_ account: ProviderAccount) async throws {
@@ -138,16 +174,26 @@ public struct ProtonPassProvider: PasswordProvider {
     public func value(_ field: CredentialField, for item: VaultItem) async throws -> String {
         guard item.account.providerID == descriptor.id, Self.validID(item.vaultID),
               Self.validID(item.itemID), item.fields.contains(field) else { throw ProviderError.invalidIdentifier }
-        try await verifyAccount(item.account)
+        // Only the signed CLI can read the selected field. Skip redundant network
+        // round trips when the verified, unlocked CLI session is still identical.
+        let revision = item.account.sessionRevision
+        let sameSession = revision != nil && revision == SessionRevision(file: sessionFile)
+        if !sameSession { try await verifyAccount(item.account) }
+        try Task.checkCancellation()
         var data = try await runner.run([
             "item", "view", "--share-id=\(item.vaultID)", "--item-id=\(item.itemID)",
             "--field", field.rawValue, "--output", "human"
         ], maximumBytes: 65_536)
+        try Task.checkCancellation()
+        if sameSession {
+            guard revision == SessionRevision(file: sessionFile) else { throw ProviderError.accountChanged }
+        } else {
+            try await verifyAccount(item.account)
+        }
         // Rust println adds exactly one LF. Remove the byte rather than a Swift
         // grapheme so passwords ending in CR, LF or spaces remain exact.
         if data.last == 0x0a { data.removeLast() }
         guard let value = String(data: data, encoding: .utf8), !value.isEmpty else { throw ProviderError.emptyField }
-        try await verifyAccount(item.account)
         return value
     }
 }

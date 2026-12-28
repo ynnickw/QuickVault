@@ -10,6 +10,8 @@ import AppKit
         self.board = board; self.lifetime = lifetime
     }
 
+    var changeCount: Int { board.changeCount }
+
     public func copy(_ value: String) throws {
         expiry?.cancel()
         let item = NSPasteboardItem()

@@ -38,7 +38,11 @@ The fixture suite covers command shapes and response decoding with synthetic val
 
 Uses the active session of the official `pass-cli`. The user authenticates or unlocks the CLI separately; QuickVault does not prompt for or store the provider password, token or session lock code. It verifies the installed official binary's signing chain, identifier and Proton AG team identity. No desktop-app connection is needed.
 
-The adapter checks the current account's ID before and after its read-only catalogue and selected-field requests. It lists accessible vaults and active login summaries with up to four vault requests in flight. Share and item IDs are scoped to the returned vault and validated; the full-content or export commands are not used. Website URLs and individual fields are not included in the metadata index. Supported copy actions use one selected field (password, username or email) and retain exact whitespace.
+The adapter checks the current account ID before and after loading the catalogue. It lists active login summaries with up to four vault requests in flight. Share and item IDs are scoped to the returned vault and validated. The index excludes website URLs and individual fields. A field copy requests only the selected value and retains exact whitespace.
+
+For an unlocked CLI session without a session lock, account discovery records the identity and timestamps of the default session file if unchanged across the signed info request. A matching revision before and after a field read allows a single CLI call. A change during that call discards the result. Locked sessions, unavailable file metadata and revisions that differ before a read use live account checks on both sides of the request. This optimization depends on the CLI's on-disk session layout. Check this behavior when upgrading the CLI. QuickVault never opens the session file.
+
+Copying an address printed in the title is a separate local text action. The provider's email field is always fetched live when explicitly requested.
 
 - [Official CLI installation](https://protonpass.github.io/pass-cli/get-started/installation/)
 - [Official CLI source](https://github.com/protonpass/pass-cli)

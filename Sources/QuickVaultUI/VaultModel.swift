@@ -25,6 +25,10 @@ import QuickVaultCore
 @MainActor public final class VaultModel: ObservableObject {
     public enum Operation: Equatable {
         case authenticating, connecting, loading, copying(CredentialField)
+        var isCopying: Bool {
+            if case .copying = self { return true }
+            return false
+        }
         public var message: String {
             switch self {
             case .authenticating: return "Waiting for macOS authentication…"
@@ -241,17 +245,38 @@ import QuickVaultCore
         copy(field, item: item)
     }
 
+    /// Explicitly copy the address already visible in the title. This is separate
+    /// from the provider's Email action, which always requests the live field.
+    public func copyShownEmail(_ item: VaultItem) {
+        guard operation == nil, unlocked, expiresAt > Date(), account == item.account,
+              filtered.contains(item), let address = LoginLabel(item).shownEmail else { return }
+        selected = item
+        do {
+            try clipboard.copy(address)
+            isError = false
+            status = "Address copied · clears in 30s"
+            onCopied?()
+        } catch { showError(error) }
+    }
+
     public func copy(_ field: CredentialField, item: VaultItem) {
         // Membership and selection checks prevent a stale/foreign item being read.
         guard unlocked, expiresAt > Date(), operation == nil, selected == item,
               account == item.account, items.contains(item), item.fields.contains(field) else { return }
         let token = generation
+        let changeCount = clipboard.changeCount
         operation = .copying(field); status = nil; isError = false
         task = Task {
             do {
                 let value = try await provider.value(field, for: item)
                 guard valid(token), unlocked, expiresAt > Date(), selected == item else {
                     if valid(token) { operation = nil }
+                    return
+                }
+                guard clipboard.changeCount == changeCount else {
+                    status = "Clipboard changed. Copy again to replace it."
+                    isError = true
+                    operation = nil
                     return
                 }
                 try clipboard.copy(value)
@@ -262,6 +287,13 @@ import QuickVaultCore
             } catch { if valid(token) { showError(error) } }
             if valid(token) { operation = nil }
         }
+    }
+
+    public func cancelCopy() {
+        guard case .copying = operation else { return }
+        task?.cancel()
+        task = nil
+        operation = nil
     }
 
     public func lock() {
