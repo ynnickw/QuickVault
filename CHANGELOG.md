@@ -1,12 +1,18 @@
 # Changelog
 
-## Unreleased · QuickVault 2.0.0
+## Unreleased · QuickVault 2.1.0
+
+- Open or hide QuickVault from any app with **⌃⇧Space**. Record a different shortcut or an optional global lock shortcut in Settings.
+- Right-click the menu bar icon to reach Settings. Choose System, Light or Dark appearance, Dock visibility, launch at login, search retention and whether to close after a copy.
+- Use **⌘K** for the selected login, **⌘F** for search and **Esc** to go back. See copy confirmation in the menu bar or the open panel.
+- Adjust session and clipboard timers and choose whether to reuse the Proton Pass login index after authentication.
+- Sort project names when the login list changes and reuse them during search.
 
 - Filter by project and recognize logins by their project icons, service names and account labels. Click the service or press **Return** for its password. Click a displayed address to copy the text immediately. Use **⌘U** or **⌘E** for the provider's username or email field.
 - Use one signed CLI request per field when the verified Proton session remains unchanged and has no CLI lock. Cancel a pending copy or copy something else without a late result overwriting the clipboard.
-- Reopen to the same search and selection during the five-minute unlock window. Use **⌘R** to pick up changes from the provider or **⌘L** to clear the local session.
+- Reopen to the same search and selection during the unlock window. Use **⌘R** to pick up changes from the provider or **⌘L** to clear the local session.
 - Load up to four Proton Pass vaults concurrently and sort the index once per load. When the CLI has no session lock, the in-memory index can resume for up to 30 minutes after a fresh Mac unlock and provider identity check. The index contains login metadata only.
-- Choose your provider and login-item preference in the smaller Settings window. The new app icon uses stacked cards and a keyhole.
+- Choose your password manager in General. The app icon uses stacked cards and a keyhole.
 - Verify the extracted universal app during packaging and omit local build paths and filesystem metadata from the ZIP.
 
 ## 0.3.0 — QuickVault

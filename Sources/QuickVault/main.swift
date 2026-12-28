@@ -9,25 +9,38 @@ import QuickVaultUI
         preferredProviderID: UserDefaults.standard.string(forKey: "selectedProvider")
     )
     private let popover = NSPopover()
-    private var settingsWindow: NSWindow?
+    private let preferences = VaultPreferences(defaults: .standard)
+    private let shortcuts = VaultShortcuts(defaults: .standard)
+    private var settings: SettingsWindowController?
+    private var copyIndicator: Task<Void, Never>?
     private var statusItem: NSStatusItem?
     private var observers: [NSObjectProtocol] = []
     private var keepOpen = false
     private var restorePending = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApplication.shared.setActivationPolicy(.accessory)
+        installApplicationMenu()
+        preferences.onChange = { [weak self] options in self?.apply(options) }
+        apply(preferences.options)
+        shortcuts.onAction = { [weak self] action in
+            switch action {
+            case .toggle: self?.toggle()
+            case .lock: self?.closeAndLock()
+            }
+        }
+        shortcuts.start()
+        shortcuts.onBindingsChanged = { [weak self] in self?.updateTooltip() }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
-        item.button?.image = NSImage(systemSymbolName: "lock.rectangle.stack", accessibilityDescription: "QuickVault")
-        item.button?.image?.isTemplate = true
-        item.button?.toolTip = "QuickVault — password quick access"
+        statusIcon()
         item.button?.target = self
-        item.button?.action = #selector(toggle)
+        item.button?.action = #selector(statusClick)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         popover.contentViewController = NSHostingController(rootView: QuickVaultView(model: model,
-            icons: ProjectIcons(directory: ProjectIcons.localDirectory), onResize: { [weak self] size in
-            self?.popover.contentSize = size
-        }) { [weak self] in
+            icons: ProjectIcons(directory: ProjectIcons.localDirectory),
+            onDismiss: { [weak self] in self?.dismissPanel() },
+            onResize: { [weak self] size in self?.popover.contentSize = size }
+        ) { [weak self] in
             self?.openSettings()
         })
         popover.contentSize = model.panelSize
@@ -51,51 +64,137 @@ import QuickVaultUI
         }
     }
 
-    @objc private func toggle() {
-        if popover.isShown {
-            guard model.operation == nil else { return }
-            keepOpen = false; restorePending = false
-            popover.performClose(nil)
-        } else {
-            settingsWindow?.orderOut(nil)
-            model.open()
-            popover.contentSize = model.panelSize
-            showPanel()
+    private func apply(_ options: VaultOptions) {
+        model.configure(options)
+        NSApp.appearance = options.appearance.appearance
+        let policy: NSApplication.ActivationPolicy = options.showInDock ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        let restore = settings?.window?.isKeyWindow == true
+        if !NSApp.setActivationPolicy(policy) {
+            preferences.options.showInDock = NSApp.activationPolicy() == .regular
+        } else if restore {
+            DispatchQueue.main.async { [weak self] in
+                NSApp.activate()
+                self?.settings?.window?.makeKeyAndOrderFront(nil)
+            }
         }
     }
 
-    private func openSettings() {
+    private func statusIcon(copied: Bool = false) {
+        let button = statusItem?.button
+        button?.image = NSImage(systemSymbolName: copied ? "checkmark.circle.fill" : "lock.rectangle.stack",
+                                accessibilityDescription: copied ? "Copied" : "QuickVault")
+        button?.image?.isTemplate = true
+        if copied { button?.toolTip = "Copied" } else { updateTooltip() }
+    }
+
+    private func updateTooltip() {
+        statusItem?.button?.toolTip = ["QuickVault", shortcuts.toggleLabel].compactMap { $0 }.joined(separator: "  ")
+    }
+
+    private func appCommands(_ menu: NSMenu) {
+        menu.addItem(withTitle: "About QuickVault", action: #selector(showAbout), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Show QuickVault", action: #selector(openPanel), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Lock QuickVault", action: #selector(closeAndLock), keyEquivalent: "l").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit QuickVault", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    }
+
+    @objc private func showAbout() {
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        NSApp.activate()
+        NSApp.orderFrontStandardAboutPanel(nil)
+    }
+
+    private func installApplicationMenu() {
+        let main = NSMenu()
+        let app = NSMenu(title: "QuickVault")
+        appCommands(app)
+        let edit = NSMenu(title: "Edit")
+        for (name, selector, key) in [("Cut", "cut:", "x"), ("Copy", "copy:", "c"),
+                                      ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+            edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
+        }
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Close", action: #selector(closeWindow), keyEquivalent: "w").target = self
+        for menu in [app, edit, window] {
+            main.addItem(withTitle: menu.title, action: nil, keyEquivalent: "").submenu = menu
+        }
+        NSApp.mainMenu = main
+    }
+
+    @objc private func closeWindow() {
+        if popover.isShown { dismissPanel() }
+        else { NSApp.keyWindow?.performClose(nil) }
+    }
+
+    @objc private func statusClick() {
+        if NSApp.currentEvent?.type == .rightMouseUp || NSApp.currentEvent?.modifierFlags.contains(.control) == true {
+            let menu = NSMenu()
+            appCommands(menu)
+            menu.popUp(positioning: nil, at: .zero, in: statusItem?.button)
+        } else { toggle() }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if settings?.window?.isVisible == true { openSettings() }
+        else if !popover.isShown { openPanel() }
+        return true
+    }
+
+    @objc private func openPanel() {
+        guard !popover.isShown, model.operation == nil else { return }
+        settings?.window?.orderOut(nil)
+        model.open()
+        popover.contentSize = model.panelSize
+        showPanel()
+    }
+
+    private func dismissPanel() {
         guard model.operation == nil else { return }
-        keepOpen = false; restorePending = false
-        popover.performClose(nil)
-        model.checkInstallation()
-        if settingsWindow == nil {
-            let controller = NSHostingController(rootView: QuickVaultSettingsView(model: model))
-            let window = NSWindow(contentViewController: controller)
-            window.styleMask = [.titled, .closable]
-            window.title = "QuickVault Settings"
-            window.isReleasedWhenClosed = false
-            window.setContentSize(NSSize(width: 380, height: 230))
-            window.center()
-            settingsWindow = window
-        }
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
-    }
-
-    private func showPanel() {
-        guard let button = statusItem?.button else { return }
-        if !popover.isShown { popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY) }
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        popover.contentViewController?.view.window?.makeKey()
-    }
-
-    private func finishCopy() {
-        // Cancel deferred restoration before returning keyboard focus for ⌘V.
         keepOpen = false
         restorePending = false
         popover.close()
         if NSApp.isActive { NSApp.hide(nil) }
+    }
+
+    @objc private func toggle() {
+        if popover.isShown { dismissPanel() } else { openPanel() }
+    }
+
+    @objc private func openSettings() {
+        guard model.operation == nil else { return }
+        keepOpen = false; restorePending = false
+        popover.performClose(nil)
+        model.checkInstallation()
+        if settings == nil {
+            settings = SettingsWindowController(model: model, preferences: preferences, shortcuts: shortcuts)
+        }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        NSApp.activate()
+        settings?.showWindow(nil)
+        settings?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func showPanel() {
+        guard let button = statusItem?.button else { return }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        if !popover.isShown { popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY) }
+        NSApp.activate()
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    private func finishCopy() {
+        copyIndicator?.cancel()
+        statusIcon(copied: true)
+        copyIndicator = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1.2)) } catch { return }
+            self?.statusIcon()
+        }
+        if preferences.options.closeAfterCopy { dismissPanel() }
     }
 
     private func busyChanged(_ busy: Bool) {
@@ -122,18 +221,21 @@ import QuickVaultUI
         if model.operation == nil && !restorePending { model.panelClosed() }
     }
 
-    private func closeAndLock() {
+    @objc private func closeAndLock() {
         keepOpen = false; restorePending = false
         model.lock()
         popover.close()
-        settingsWindow?.orderOut(nil)
+        settings?.window?.orderOut(nil)
     }
-    func applicationWillTerminate(_ notification: Notification) { closeAndLock() }
+    func applicationWillTerminate(_ notification: Notification) {
+        shortcuts.stop()
+        closeAndLock()
+    }
 }
 
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
-    app.run()
+    withExtendedLifetime(delegate) { app.run() }
 }

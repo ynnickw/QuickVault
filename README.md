@@ -6,11 +6,11 @@
   <img src="https://img.shields.io/badge/macOS-14%2B-252b31" alt="macOS 14 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-248c8f" alt="MIT license"></a>
   <p><a href="#build-from-source">Build from source</a> · <a href="#connect-a-provider">Provider setup</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
-  <img src="docs/screenshots/search.png" width="408" alt="QuickVault results showing services, accounts and projects">
-  <p><sub>Native SwiftUI views with sample logins · <a href="docs/screenshots/locked.png">Unlock</a> · <a href="docs/screenshots/detail.png">Login details</a> · <a href="docs/screenshots/settings.png">Settings</a></sub></p>
+  <img src="docs/screenshots/search.png" width="432" alt="QuickVault results showing services, accounts and projects">
+  <p><sub>Native SwiftUI views with sample logins · <a href="docs/screenshots/locked.png">Unlock</a> · <a href="docs/screenshots/detail.png">Login details</a> · <a href="docs/screenshots/settings.png">General</a> · <a href="docs/screenshots/shortcuts.png">Shortcuts</a> · <a href="docs/screenshots/security.png">Security</a></sub></p>
 </div>
 
-QuickVault is a read-only companion for macOS 14 or later, on Apple silicon and Intel. Unlock with Touch ID or your Mac password and search by service, account label or project. Click the **service** to copy its password or click the **displayed address** to copy that text instantly. The panel closes after a successful copy so you can paste with **⌘V**.
+QuickVault is a read-only companion for macOS 14 or later, on Apple silicon and Intel. Unlock with Touch ID or your Mac password and search by service, account label or project. Click the **service** to copy its password or click the **displayed address** to copy that text instantly. By default, the panel closes after a successful copy so you can paste with **⌘V**.
 
 Each project corresponds to a provider vault. Use **All projects** to filter by project or favorites. Click a project icon to see full login details. Right-click a row to change the project icon or request a specific field from the provider. Custom icons stay on this Mac and apply to vaults with the same name.
 
@@ -34,7 +34,7 @@ The packaging script checks the signature and both architectures on the extracte
 
 ## Connect a provider
 
-QuickVault uses one provider at a time. Choose it in **⋯ → Settings**. The CLI must be installed under `/opt/homebrew/bin` or `/usr/local/bin`. Use **Check** in Settings after installation.
+QuickVault uses one provider at a time. Choose it in **⋯ → Settings → General**. The CLI must be installed under `/opt/homebrew/bin` or `/usr/local/bin`. Use the refresh button beside **Setup guide** to check the installation.
 
 | Provider | Setup | Available actions |
 | --- | --- | --- |
@@ -43,22 +43,33 @@ QuickVault uses one provider at a time. Choose it in **⋯ → Settings**. The C
 
 Your provider handles its own prompts. QuickVault checks the CLI signature and requests individual values only when you choose to copy them. A displayed email comes from the login title and can differ from the saved field. Use **⌘E** or the **Email** button for the live field.
 
+## Settings
+
+Right-click the menu bar icon and choose **Settings**, or press **⌘,** with QuickVault open. Changes apply immediately.
+
+- **General** controls appearance, opening at login, Dock visibility and what happens after a copy. QuickVault starts in the menu bar. Turn on **Show in Dock** to also see it in the Dock and app switcher. Turn off **Close panel after copying** to copy several fields in sequence.
+- **Shortcuts** lets you record global shortcuts for showing the panel and locking QuickVault. Use at least two modifiers with a letter, number or Space. Press **Esc** to cancel or **Delete** to clear a binding. If macOS reports a conflict, choose another combination.
+- **Security** sets the session duration (1–15 minutes) and clipboard lifetime (10 seconds–2 minutes). The defaults are 5 minutes and 30 seconds. You can also turn off the Proton Pass login index between sessions.
+
 ## Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
+| **⌃⇧Space** | Show or hide QuickVault from any app (customizable) |
 | **↑** / **↓** | Select a result |
 | **Return** | Unlock from the locked panel, or copy the selected password from search |
 | **⌘U** / **⌘E** | Copy the username or email when supported |
+| **⌘K** / **⌘F** | Open login details or return to the search field |
+| **Esc** | Cancel a pending copy, go back, clear the search or close the panel |
 | **⌘R** | Refresh logins after a change in your provider |
 | **⌘L** | Lock and clear the local session |
 | **⌘,** | Open Settings |
 
 ## What stays on the Mac
 
-- Reopening the panel during the five-minute unlock window restores your search and selection. A first load can take several seconds, especially with many vaults.
+- By default, reopening the panel while unlocked restores the search, project filter and selection. Turn off **Remember search while unlocked** to start fresh. A first load can take several seconds, especially with many vaults.
 - For Proton Pass sessions without a CLI lock, QuickVault can reuse an in-memory login index for up to 30 minutes from loading. Resuming after timeout requires another Mac unlock and a matching live provider identity. Manual lock, sleep, switching providers, and quitting clear the index.
-- QuickVault never saves login records or credential values to disk. Custom artwork is saved by project name in the QuickVault application support folder. Copied values are marked as concealed and cleared after 30 seconds if unchanged. Other clipboard tools can still read copied data.
+- QuickVault never saves login records or credential values to disk. Custom artwork is saved by project name in the QuickVault application support folder. Copied values are marked as concealed and cleared after the selected interval if unchanged. Other clipboard tools can still read copied data.
 
 The test suite uses synthetic credentials and a private pasteboard. Live checks covered Proton Pass metadata. Signed-in 1Password use, Touch ID, and pasting real credentials into another app still need hands-on validation. See the [security policy](SECURITY.md) and [provider architecture](docs/providers.md).
 

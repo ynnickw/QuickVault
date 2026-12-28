@@ -342,6 +342,87 @@ private actor DemoProvider: PasswordProvider {
         model.lock()
     }
 
+    func testTurningOffResumeDropsIndexAndReopeningCanResetFilters() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board), sessionDuration: 0.3)
+        model.unlock()
+        try await waitUntil { !model.items.isEmpty }
+        var options = VaultOptions()
+        options.fastResume = false
+        options.rememberSearch = false
+        options.clearAfter = 15
+        model.configure(options)
+        XCTAssertEqual(model.clipboardDuration, "15 seconds")
+        model.vaultID = "work"
+        model.query = "GitHub"
+        model.favoritesOnly = true
+        model.selected = model.filtered.first
+        model.open()
+        XCTAssertTrue(model.query.isEmpty)
+        XCTAssertFalse(model.favoritesOnly)
+        XCTAssertNil(model.vaultID)
+        XCTAssertNil(model.selected)
+        XCTAssertEqual(model.filtered.count, 7)
+        XCTAssertEqual(model.vaults.map(\.name), ["Personal", "Work"])
+        try await waitUntil { !model.unlocked }
+        XCTAssertTrue(model.vaults.isEmpty)
+        model.unlock()
+        try await waitUntil { !model.items.isEmpty }
+        let loads = await provider.catalogueReads
+        XCTAssertEqual(loads, 2)
+        model.lock()
+    }
+
+    func testKeyboardSelectionDetailsAndCopyStayOnSameLogin() async throws {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { !model.filtered.isEmpty }
+        defer { model.lock() }
+        var settings = false
+        var dismissed = false
+        let panel = QuickVaultView(model: model, onDismiss: { dismissed = true }, onOpenSettings: { settings = true })
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: model.panelSize), styleMask: .titled,
+                              backing: .buffered, defer: false)
+        window.contentViewController = NSHostingController(rootView: panel)
+        window.alphaValue = 0
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        func send(_ key: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [.command]) async throws {
+            try await Task.sleep(for: .milliseconds(80))
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero,
+                modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+        }
+        try await send("\u{f701}", 125, [.function, .numericPad])
+        let target = model.filtered[1]
+        try await waitUntil { model.selected == target }
+        try await send("k", 40)
+        XCTAssertEqual(model.selected, target)
+        try await send("u", 32)
+        try await waitUntil { model.operation == nil }
+        try await send("f", 3)
+        try await send("e", 14)
+        try await waitUntil { model.operation == nil }
+        try await send("\r", 36, [])
+        try await waitUntil { model.operation == nil }
+        let reads = await provider.reads
+        XCTAssertEqual(reads.map(\.0), [.username, .email, .password])
+        XCTAssertTrue(reads.allSatisfy { $0.1 == target })
+        try await send(",", 43)
+        XCTAssertTrue(settings)
+        try await send("\u{1b}", 53, [])
+        XCTAssertTrue(dismissed)
+    }
+
     // A separate test-only render; the released executable has no synthetic sign-in path.
     func testRenderNativePanelsIfRequested() async throws {
         guard let directory = ProcessInfo.processInfo.environment["QUICKVAULT_PREVIEW_DIR"] else {
@@ -355,19 +436,22 @@ private actor DemoProvider: PasswordProvider {
         let model = VaultModel(registry: ProviderRegistry([DemoProvider(), DemoProvider(isProton: true)]),
             authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board), preferredProviderID: "protonpass")
         let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Providers")
-        func render<Content: View>(_ name: String, size: NSSize? = nil, content: Content) throws {
+        func render<Content: View>(_ name: String, content: Content) throws {
             let view = NSHostingView(rootView: content.environment(\.colorScheme, .dark))
-            view.frame = NSRect(origin: .zero, size: size ?? model.panelSize)
+            view.frame = NSRect(origin: .zero, size: model.panelSize)
             let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.appearance = NSAppearance(named: .darkAqua)
             window.contentView = view
+            try capture(name, window: window, view: view)
+            window.contentView = nil
+        }
+        func capture(_ name: String, window: NSWindow, view: NSView) throws {
             view.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
             let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: bitmap)
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             try png.write(to: out.appendingPathComponent(name + ".png"))
-            window.contentView = nil
         }
         try render("locked", content: QuickVaultView(model: model, assets: assets))
         model.unlock()
@@ -381,7 +465,14 @@ private actor DemoProvider: PasswordProvider {
         try render("onepassword", content: QuickVaultView(model: model, assets: assets))
         model.lock()
         model.switchProvider("protonpass")
-        try render("settings", size: NSSize(width: 380, height: 230),
-                   content: QuickVaultSettingsView(model: model))
+        let controller = SettingsWindowController(model: model, preferences: VaultPreferences(), shortcuts: VaultShortcuts())
+        let window = try XCTUnwrap(controller.window)
+        window.appearance = NSAppearance(named: .darkAqua)
+        for pane in SettingsPane.allCases {
+            controller.select(pane)
+            XCTAssertEqual(window.toolbar?.selectedItemIdentifier, pane.identifier)
+            let frame = try XCTUnwrap(window.contentView?.superview)
+            try capture(pane == .general ? "settings" : pane.rawValue.lowercased(), window: window, view: frame)
+        }
     }
 }

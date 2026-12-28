@@ -45,8 +45,16 @@ import QuickVaultCore
     @Published public private(set) var accounts: [ProviderAccount] = []
     @Published public private(set) var account: ProviderAccount?
     @Published public private(set) var items: [VaultItem] = [] {
-        didSet { updateResults() }
+        didSet {
+            var unique: [String: String] = [:]
+            for item in items { unique[item.vaultID] = item.vaultName }
+            vaults = unique.map { (id: $0.key, name: $0.value) }.sorted {
+                $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+            updateResults()
+        }
     }
+    public private(set) var vaults: [(id: String, name: String)] = []
     @Published public private(set) var filtered: [VaultItem] = []
     @Published public private(set) var opening = 0
     @Published public private(set) var operation: Operation? {
@@ -66,7 +74,11 @@ import QuickVaultCore
 
     private let auth: any DeviceAuthenticating
     private let clipboard: ExpiringClipboard
-    private let sessionDuration: TimeInterval
+    private var sessionDuration: TimeInterval
+    private var options = VaultOptions()
+    private var unlockedAt = Date.distantPast
+    private var feedbackTask: Task<Void, Never>?
+    public var clipboardDuration: String { VaultOptions.duration(Int(clipboard.lifetime)) }
     private var generation = UUID()
     private var expiresAt = Date.distantPast
     private var task: Task<Void, Never>?
@@ -100,17 +112,39 @@ import QuickVaultCore
         filtered = ItemSearch.matching(items, query: query, vaultID: vaultID, favoritesOnly: favoritesOnly)
         if let selected, !filtered.contains(selected) { self.selected = nil }
     }
-    public var vaults: [(id: String, name: String)] {
-        var unique: [String: String] = [:]
-        for item in items { unique[item.vaultID] = item.vaultName }
-        return unique.map { (id: $0.key, name: $0.value) }.sorted {
-            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+
+    public func checkInstallation() { installed = provider.isInstalled }
+
+    public func configure(_ settings: VaultOptions) {
+        options = settings.validated()
+        sessionDuration = TimeInterval(options.lockAfter)
+        clipboard.setLifetime(TimeInterval(options.clearAfter))
+        if !options.fastResume { forgetCatalogue() }
+        // Shortening either timer takes effect now. Never extend a live session.
+        if unlocked && unlockedAt.addingTimeInterval(sessionDuration) < expiresAt {
+            scheduleLock()
         }
     }
 
-    public func checkInstallation() { installed = provider.isInstalled }
+    private func scheduleLock() {
+        expiryTask?.cancel()
+        expiresAt = unlockedAt.addingTimeInterval(sessionDuration)
+        let delay = expiresAt.timeIntervalSinceNow
+        guard delay > 0 else { endSession(); return }
+        expiryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            self?.endSession()
+        }
+    }
+
     public func open() {
         if unlocked && Date() >= expiresAt { endSession() }
+        if unlocked && !options.rememberSearch {
+            query = ""
+            selected = nil
+            favoritesOnly = false
+            vaultID = nil
+        }
         checkInstallation()
         opening += 1
     }
@@ -134,12 +168,9 @@ import QuickVaultCore
                 guard try await auth.authenticate() else { throw AuthError.denied }
                 guard valid(token) else { return }
                 unlocked = true
-                expiresAt = Date().addingTimeInterval(sessionDuration)
-                expiryTask = Task { [weak self, sessionDuration] in
-                    do { try await Task.sleep(nanoseconds: UInt64(sessionDuration * 1_000_000_000)) }
-                    catch { return }
-                    self?.endSession()
-                }
+                unlockedAt = Date()
+                scheduleLock()
+                guard valid(token) else { return }
                 operation = .connecting
                 let found = try await provider.accounts()
                 guard valid(token) else { return }
@@ -222,7 +253,7 @@ import QuickVaultCore
         guard valid(token), unlocked, expiresAt > Date() else { return }
         items = loaded.filter { $0.account == selectedAccount }.sorted(by: ItemSearch.ordered)
         if let vaultID, !items.contains(where: { $0.vaultID == vaultID }) { self.vaultID = nil }
-        if selectedAccount.canResumeCatalogue && !items.isEmpty {
+        if options.fastResume && selectedAccount.canResumeCatalogue && !items.isEmpty {
             let lifetime: TimeInterval = 30 * 60
             catalogue = (selectedAccount, items, Date().addingTimeInterval(lifetime))
             catalogueExpiry = Task { [weak self] in
@@ -253,9 +284,7 @@ import QuickVaultCore
         selected = item
         do {
             try clipboard.copy(address)
-            isError = false
-            status = "Address copied · clears in 30s"
-            onCopied?()
+            copied("Address")
         } catch { showError(error) }
     }
 
@@ -280,13 +309,29 @@ import QuickVaultCore
                     return
                 }
                 try clipboard.copy(value)
-                status = "\(field.title) copied · clears in 30s"
                 operation = nil
-                onCopied?()
+                copied(field.title)
                 return
             } catch { if valid(token) { showError(error) } }
             if valid(token) { operation = nil }
         }
+    }
+
+    private func copied(_ label: String) {
+        feedbackTask?.cancel()
+        isError = false
+        status = "\(label) copied"
+        feedbackTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
+            guard let self, !self.isError, self.status == "\(label) copied" else { return }
+            self.status = nil
+        }
+        onCopied?()
+    }
+
+    public func dismissMessage() {
+        status = nil
+        isError = false
     }
 
     public func cancelCopy() {
@@ -303,7 +348,7 @@ import QuickVaultCore
 
     private func endSession() {
         generation = UUID()
-        auth.cancel(); task?.cancel(); expiryTask?.cancel()
+        auth.cancel(); task?.cancel(); expiryTask?.cancel(); feedbackTask?.cancel()
         task = nil
         expiryTask = nil
         unlocked = false; expiresAt = .distantPast

@@ -2,7 +2,9 @@ import AppKit
 
 @MainActor public final class ExpiringClipboard {
     private let board: NSPasteboard
-    private let lifetime: TimeInterval
+    private(set) var lifetime: TimeInterval
+    private var copiedAt: Date?
+    private var expiryDate: Date?
     private var ownedChangeCount: Int?
     private var expiry: Task<Void, Never>?
 
@@ -26,8 +28,26 @@ import AppKit
             throw ClipboardError.writeFailed
         }
         ownedChangeCount = board.changeCount
-        expiry = Task { [weak self, lifetime] in
-            do { try await Task.sleep(nanoseconds: UInt64(lifetime * 1_000_000_000)) }
+        let now = Date()
+        copiedAt = now
+        expiryDate = now.addingTimeInterval(lifetime)
+        scheduleExpiry(after: lifetime)
+    }
+
+    func setLifetime(_ seconds: TimeInterval) {
+        defer { lifetime = seconds }
+        guard let copiedAt, let expiryDate else { return }
+        let newExpiry = copiedAt.addingTimeInterval(seconds)
+        guard newExpiry < expiryDate else { return }
+        self.expiryDate = newExpiry
+        scheduleExpiry(after: newExpiry.timeIntervalSinceNow)
+    }
+
+    private func scheduleExpiry(after delay: TimeInterval) {
+        expiry?.cancel()
+        guard delay > 0 else { clearIfOwned(); return }
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) }
             catch { return }
             self?.clearIfOwned()
         }
@@ -35,6 +55,8 @@ import AppKit
 
     public func clearIfOwned() {
         expiry?.cancel()
+        copiedAt = nil
+        expiryDate = nil
         if let count = ownedChangeCount, board.changeCount == count { board.clearContents() }
         ownedChangeCount = nil
     }
