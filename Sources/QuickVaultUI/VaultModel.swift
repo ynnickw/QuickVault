@@ -40,7 +40,11 @@ import QuickVaultCore
     @Published public private(set) var unlocked = false
     @Published public private(set) var accounts: [ProviderAccount] = []
     @Published public private(set) var account: ProviderAccount?
-    @Published public private(set) var items: [VaultItem] = []
+    @Published public private(set) var items: [VaultItem] = [] {
+        didSet { updateResults() }
+    }
+    @Published public private(set) var filtered: [VaultItem] = []
+    @Published public private(set) var opening = 0
     @Published public private(set) var operation: Operation? {
         didSet {
             if (oldValue == nil) != (operation == nil) { onBusyChanged?(operation != nil) }
@@ -48,12 +52,13 @@ import QuickVaultCore
     }
     @Published public private(set) var status: String?
     @Published public private(set) var isError = false
-    @Published public var query = ""
+    @Published public var query = "" { didSet { updateResults() } }
     @Published public var selected: VaultItem?
-    @Published public var vaultID: String?
-    @Published public var favoritesOnly = false
+    @Published public var vaultID: String? { didSet { updateResults() } }
+    @Published public var favoritesOnly = false { didSet { updateResults() } }
     public var onBusyChanged: ((Bool) -> Void)?
     public var onProviderChanged: ((String) -> Void)?
+    public var onCopied: (() -> Void)?
 
     private let auth: any DeviceAuthenticating
     private let clipboard: ExpiringClipboard
@@ -62,6 +67,8 @@ import QuickVaultCore
     private var expiresAt = Date.distantPast
     private var task: Task<Void, Never>?
     private var expiryTask: Task<Void, Never>?
+    private var catalogueExpiry: Task<Void, Never>?
+    private var catalogue: (account: ProviderAccount, items: [VaultItem], expires: Date)?
 
     public init(registry: ProviderRegistry, authenticator: any DeviceAuthenticating,
                 clipboard: ExpiringClipboard, sessionDuration: TimeInterval = 300, preferredProviderID: String? = nil) {
@@ -85,8 +92,9 @@ import QuickVaultCore
         // providerID can only be set through the registry.
         registry.provider(id: providerID)!
     }
-    public var filtered: [VaultItem] {
-        ItemSearch.filter(items, query: query, vaultID: vaultID, favoritesOnly: favoritesOnly)
+    private func updateResults() {
+        filtered = ItemSearch.matching(items, query: query, vaultID: vaultID, favoritesOnly: favoritesOnly)
+        if let selected, !filtered.contains(selected) { self.selected = nil }
     }
     public var vaults: [(id: String, name: String)] {
         var unique: [String: String] = [:]
@@ -98,8 +106,9 @@ import QuickVaultCore
 
     public func checkInstallation() { installed = provider.isInstalled }
     public func open() {
-        if unlocked && Date() >= expiresAt { lock() }
+        if unlocked && Date() >= expiresAt { endSession() }
         checkInstallation()
+        opening += 1
     }
     public func switchProvider(_ id: String) {
         guard id != providerID, registry.provider(id: id) != nil else { return }
@@ -125,15 +134,16 @@ import QuickVaultCore
                 expiryTask = Task { [weak self, sessionDuration] in
                     do { try await Task.sleep(nanoseconds: UInt64(sessionDuration * 1_000_000_000)) }
                     catch { return }
-                    self?.lock()
+                    self?.endSession()
                 }
                 operation = .connecting
                 let found = try await provider.accounts()
                 guard valid(token) else { return }
                 accounts = found
                 if found.count == 1 {
-                    try await load(found[0], token: token)
+                    try await load(found[0], token: token, allowResume: true)
                 } else {
+                    forgetCatalogue()
                     status = "Choose an account to continue."
                 }
             } catch {
@@ -141,7 +151,10 @@ import QuickVaultCore
                 if !unlocked {
                     status = "Authentication cancelled or unavailable."
                     isError = true
-                } else { showError(error) }
+                } else {
+                    forgetCatalogue()
+                    showError(error)
+                }
             }
             if valid(token) { operation = nil }
         }
@@ -176,16 +189,56 @@ import QuickVaultCore
         }
     }
 
-    private func load(_ selectedAccount: ProviderAccount, token: UUID) async throws {
-        guard valid(token) else { return }
-        // Clear the prior account before accessing another one.
-        account = selectedAccount
-        selected = nil; items = []; vaultID = nil; favoritesOnly = false; query = ""
-        clipboard.clearIfOwned()
-        status = nil; isError = false; operation = .loading
-        let loaded = try await provider.items(account: selectedAccount)
+    private func load(_ selectedAccount: ProviderAccount, token: UUID, allowResume: Bool = false) async throws {
         guard valid(token), unlocked, expiresAt > Date() else { return }
-        items = loaded.filter { $0.account == selectedAccount }
+        if let account, account != selectedAccount {
+            selected = nil
+            items = []
+            vaultID = nil
+            favoritesOnly = false
+            query = ""
+            clipboard.clearIfOwned()
+        }
+        account = selectedAccount
+        status = nil
+        isError = false
+        // Only a fresh Mac unlock and matching live provider identity can resume an idle catalogue.
+        if allowResume, let catalogue, catalogue.account == selectedAccount, catalogue.expires > Date() {
+            items = catalogue.items
+            return
+        }
+        forgetCatalogue()
+        operation = .loading
+        let loaded: [VaultItem]
+        if allowResume {
+            loaded = try await provider.initialItems(account: selectedAccount)
+        } else {
+            loaded = try await provider.items(account: selectedAccount)
+        }
+        guard valid(token), unlocked, expiresAt > Date() else { return }
+        items = loaded.filter { $0.account == selectedAccount }.sorted(by: ItemSearch.ordered)
+        if let vaultID, !items.contains(where: { $0.vaultID == vaultID }) { self.vaultID = nil }
+        if selectedAccount.canResumeCatalogue && !items.isEmpty {
+            let lifetime: TimeInterval = 30 * 60
+            catalogue = (selectedAccount, items, Date().addingTimeInterval(lifetime))
+            catalogueExpiry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(lifetime)) } catch { return }
+                self?.forgetCatalogue()
+            }
+        }
+    }
+
+    private func forgetCatalogue() {
+        catalogueExpiry?.cancel()
+        catalogueExpiry = nil
+        catalogue = nil
+    }
+
+    public func quickCopy(_ field: CredentialField, item: VaultItem) {
+        guard operation == nil, unlocked, expiresAt > Date(), filtered.contains(item),
+              item.fields.contains(field) else { return }
+        selected = item
+        copy(field, item: item)
     }
 
     public func copy(_ field: CredentialField, item: VaultItem) {
@@ -203,14 +256,24 @@ import QuickVaultCore
                 }
                 try clipboard.copy(value)
                 status = "\(field.title) copied · clears in 30s"
+                operation = nil
+                onCopied?()
+                return
             } catch { if valid(token) { showError(error) } }
             if valid(token) { operation = nil }
         }
     }
 
     public func lock() {
+        forgetCatalogue()
+        endSession()
+    }
+
+    private func endSession() {
         generation = UUID()
         auth.cancel(); task?.cancel(); expiryTask?.cancel()
+        task = nil
+        expiryTask = nil
         unlocked = false; expiresAt = .distantPast
         accounts = []; account = nil; items = []; query = ""; selected = nil
         vaultID = nil; favoritesOnly = false; status = nil; isError = false
@@ -219,7 +282,6 @@ import QuickVaultCore
 
     public func panelClosed() {
         guard operation == nil else { return }
-        query = ""; selected = nil
         if !isError { status = nil }
     }
 

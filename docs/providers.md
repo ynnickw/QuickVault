@@ -38,7 +38,7 @@ The fixture suite covers command shapes and response decoding with synthetic val
 
 Uses the active session of the official `pass-cli`. The user authenticates or unlocks the CLI separately; QuickVault does not prompt for or store the provider password, token or session lock code. It verifies the installed official binary's signing chain, identifier and Proton AG team identity. No desktop-app connection is needed.
 
-The adapter checks the current account's ID before and after its read-only catalogue and selected-field requests. It lists accessible vaults and active login summaries with bounded two-vault concurrency. Share and item IDs are scoped to the returned vault and validated; the full-content or export commands are not used. Website URLs and individual fields are not included in the metadata index. Supported copy actions use one selected field (password, username or email) and retain exact whitespace.
+The adapter checks the current account's ID before and after its read-only catalogue and selected-field requests. It lists accessible vaults and active login summaries with up to four vault requests in flight. Share and item IDs are scoped to the returned vault and validated; the full-content or export commands are not used. Website URLs and individual fields are not included in the metadata index. Supported copy actions use one selected field (password, username or email) and retain exact whitespace.
 
 - [Official CLI installation](https://protonpass.github.io/pass-cli/get-started/installation/)
 - [Official CLI source](https://github.com/protonpass/pass-cli)

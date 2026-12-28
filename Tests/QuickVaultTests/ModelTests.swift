@@ -16,15 +16,28 @@ private actor DemoProvider: PasswordProvider {
     nonisolated let isInstalled = true
     nonisolated let demoAccount: ProviderAccount
     private(set) var reads: [(CredentialField, VaultItem)] = []
+    private(set) var catalogueReads = 0
+    private(set) var identityChecks = 0
+    private var alternateAccount: ProviderAccount?
+    private let extraItems: Int
     let delay: UInt64
-    init(delay: UInt64 = 0, isProton: Bool = false) {
+    init(delay: UInt64 = 0, isProton: Bool = false, extraItems: Int = 0) {
         self.delay = delay
+        self.extraItems = extraItems
         descriptor = isProton ? ProtonPassProvider().descriptor : OnePasswordProvider().descriptor
-        demoAccount = ProviderAccount(providerID: descriptor.id, accountID: "demo", label: "demo@example.invalid")
+        demoAccount = ProviderAccount(providerID: descriptor.id, accountID: "demo", label: "demo@example.invalid",
+                                      canResumeCatalogue: isProton)
     }
-    func accounts() async throws -> [ProviderAccount] { [demoAccount] }
+    func changeIdentity() {
+        alternateAccount = ProviderAccount(providerID: descriptor.id, accountID: "other", label: "other@example.invalid")
+    }
+    func accounts() async throws -> [ProviderAccount] {
+        identityChecks += 1
+        return [alternateAccount ?? demoAccount]
+    }
     func items(account: ProviderAccount) async throws -> [VaultItem] {
-        let rows = [
+        catalogueReads += 1
+        var rows = [
             VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "1", title: "GitHub",
                       domains: ["github.example.invalid"], favorite: true),
             VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "2", title: "Figma", domains: ["figma.example.invalid"]),
@@ -34,10 +47,15 @@ private actor DemoProvider: PasswordProvider {
             VaultItem(account: account, vaultID: "personal", vaultName: "Personal", itemID: "6", title: "Spotify", domains: ["spotify.example.invalid"]),
             VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "7", title: "Google Workspace", domains: ["workspace.example.invalid"])
         ]
+        for index in 0..<extraItems {
+            rows.append(VaultItem(account: account, vaultID: "work", vaultName: "Work",
+                                  itemID: "test\(index)", title: "Example \(index)"))
+        }
         guard descriptor.id == "protonpass" else { return rows }
         return rows.map {
             VaultItem(account: account, vaultID: $0.vaultID, vaultName: $0.vaultName, itemID: $0.itemID,
-                      title: $0.title, favorite: $0.favorite, fields: [.password, .username, .email])
+                      title: $0.vaultName + " · " + $0.title + " · " + ($0.vaultID == "work" ? "alex@example.com" : "alex"),
+                      favorite: $0.favorite, fields: [.password, .username, .email])
         }
     }
     func value(_ field: CredentialField, for item: VaultItem) async throws -> String {
@@ -180,6 +198,68 @@ private actor DemoProvider: PasswordProvider {
         XCTAssertTrue(model.items.isEmpty)
     }
 
+    func testReopenAndDirectCopyPreserveSelectionWithoutReadingAgain() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(isProton: true, extraItems: 546)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        model.query = "Google"
+        let item = try XCTUnwrap(model.filtered.last)
+        var copies = 0
+        model.onCopied = { copies += 1; model.panelClosed() }
+        model.quickCopy(.email, item: item)
+        try await waitUntil { copies == 1 }
+        XCTAssertEqual(board.string(forType: .string), "  synthetic-value-only  ")
+        let start = ContinuousClock.now
+        model.open()
+        print("Reopen to searchable model (\(model.items.count) synthetic logins): \(start.duration(to: .now))")
+        XCTAssertEqual(model.query, "Google")
+        XCTAssertEqual(model.selected, item)
+        XCTAssertNil(model.operation)
+        model.quickCopy(.password, item: item)
+        try await waitUntil { copies == 2 }
+        let reads = await provider.reads
+        XCTAssertEqual(reads.map(\.0), [.email, .password])
+        let count = await provider.catalogueReads
+        XCTAssertEqual(count, 1)
+        model.lock()
+    }
+
+    func testIdleResumeRechecksIdentityAndManualLockDiscardsCatalogue() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board), sessionDuration: 0.3)
+        model.unlock()
+        try await waitUntil { !model.items.isEmpty }
+        try await waitUntil { !model.unlocked }
+        XCTAssertTrue(model.items.isEmpty)
+        XCTAssertTrue(model.filtered.isEmpty)
+        model.unlock()
+        try await waitUntil { !model.items.isEmpty }
+        let checks = await provider.identityChecks
+        let count = await provider.catalogueReads
+        XCTAssertEqual(checks, 2)
+        XCTAssertEqual(count, 1)
+        model.lock()
+        model.unlock()
+        try await waitUntil { !model.items.isEmpty }
+        let afterLock = await provider.catalogueReads
+        XCTAssertEqual(afterLock, 2)
+        try await waitUntil { !model.unlocked }
+        await provider.changeIdentity()
+        model.unlock()
+        try await waitUntil { !model.items.isEmpty }
+        XCTAssertTrue(model.items.allSatisfy { $0.account.accountID == "other" })
+        let afterSwitch = await provider.catalogueReads
+        XCTAssertEqual(afterSwitch, 3)
+        model.lock()
+    }
+
     // A separate test-only render; the released executable has no synthetic sign-in path.
     func testRenderNativePanelsIfRequested() async throws {
         guard let directory = ProcessInfo.processInfo.environment["QUICKVAULT_PREVIEW_DIR"] else {
@@ -193,9 +273,9 @@ private actor DemoProvider: PasswordProvider {
         let model = VaultModel(registry: ProviderRegistry([DemoProvider(), DemoProvider(isProton: true)]),
             authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board), preferredProviderID: "protonpass")
         let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Providers")
-        func render<Content: View>(_ name: String, size: NSSize = NSSize(width: 375, height: 520), content: Content) throws {
+        func render<Content: View>(_ name: String, size: NSSize? = nil, content: Content) throws {
             let view = NSHostingView(rootView: content.environment(\.colorScheme, .dark))
-            view.frame = NSRect(origin: .zero, size: size)
+            view.frame = NSRect(origin: .zero, size: size ?? model.panelSize)
             let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
             window.appearance = NSAppearance(named: .darkAqua)
             window.contentView = view
@@ -212,14 +292,14 @@ private actor DemoProvider: PasswordProvider {
         try await waitUntil { model.operation == nil }
         try render("search", content: QuickVaultView(model: model, assets: assets))
         model.selected = model.items[0]
-        try render("detail", content: QuickVaultView(model: model, assets: assets))
+        try render("detail", content: QuickVaultView(model: model, assets: assets, showingDetails: true))
         model.switchProvider("onepassword")
         model.unlock()
         try await waitUntil { model.operation == nil }
         try render("onepassword", content: QuickVaultView(model: model, assets: assets))
         model.lock()
         model.switchProvider("protonpass")
-        try render("settings", size: NSSize(width: 440, height: 380),
-                   content: QuickVaultSettingsView(model: model, assets: assets))
+        try render("settings", size: NSSize(width: 380, height: 230),
+                   content: QuickVaultSettingsView(model: model))
     }
 }

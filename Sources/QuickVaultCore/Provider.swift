@@ -21,10 +21,13 @@ public struct ProviderAccount: Hashable, Identifiable, Sendable {
     public let providerID: String
     public let accountID: String
     public let label: String
+    /// Opt in only if account discovery confirms the current provider session.
+    public let canResumeCatalogue: Bool
     public var id: String { providerID + ":" + accountID }
 
-    public init(providerID: String, accountID: String, label: String) {
+    public init(providerID: String, accountID: String, label: String, canResumeCatalogue: Bool = false) {
         self.providerID = providerID; self.accountID = accountID; self.label = label
+        self.canResumeCatalogue = canResumeCatalogue
     }
 }
 
@@ -60,7 +63,15 @@ public protocol PasswordProvider: Sendable {
     var isInstalled: Bool { get }
     func accounts() async throws -> [ProviderAccount]
     func items(account: ProviderAccount) async throws -> [VaultItem]
+    /// Called only for the sole account just returned by accounts(), without an intervening selection.
+    func initialItems(account: ProviderAccount) async throws -> [VaultItem]
     func value(_ field: CredentialField, for item: VaultItem) async throws -> String
+}
+
+public extension PasswordProvider {
+    func initialItems(account: ProviderAccount) async throws -> [VaultItem] {
+        try await items(account: account)
+    }
 }
 
 public struct ProviderRegistry: Sendable {
@@ -93,18 +104,26 @@ public enum ProviderError: LocalizedError, Equatable {
 public enum ItemSearch {
     public static func filter(_ items: [VaultItem], query: String, vaultID: String? = nil,
                               favoritesOnly: Bool = false) -> [VaultItem] {
+        matching(items, query: query, vaultID: vaultID, favoritesOnly: favoritesOnly).sorted(by: ordered)
+    }
+
+    public static func ordered(_ lhs: VaultItem, _ rhs: VaultItem) -> Bool {
+        if lhs.favorite != rhs.favorite { return lhs.favorite }
+        let comparison = lhs.title.localizedStandardCompare(rhs.title)
+        if comparison != .orderedSame { return comparison == .orderedAscending }
+        return lhs.id < rhs.id
+    }
+
+    public static func matching(_ items: [VaultItem], query: String, vaultID: String?,
+                                favoritesOnly: Bool) -> [VaultItem] {
         let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        if terms.isEmpty && vaultID == nil && !favoritesOnly { return items }
         return items.filter { item in
             (vaultID == nil || item.vaultID == vaultID)
                 && (!favoritesOnly || item.favorite)
                 && terms.allSatisfy { term in
                     ([item.title, item.vaultName] + item.domains).contains { $0.localizedStandardContains(term) }
                 }
-        }.sorted {
-            if $0.favorite != $1.favorite { return $0.favorite }
-            let comparison = $0.title.localizedStandardCompare($1.title)
-            if comparison != .orderedSame { return comparison == .orderedAscending }
-            return $0.id < $1.id
         }
     }
 }

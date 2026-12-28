@@ -20,10 +20,10 @@ QuickVault is not a password manager. It is a read-only, local interface over yo
 ## What you get
 
 - A native menu-bar popup with instant search by title or vault, plus favorites and keyboard navigation. Website-domain search is available where the provider exposes domain metadata.
-- Provider selection in a separate native Settings window, plus account and vault switching with official provider product logos.
+- Choose the provider in Settings. Switch vaults and accounts from the search panel.
 - Copy the username, password, or supported email field of a selected item without bringing the provider's vault window to the foreground.
 - Local macOS authentication; the panel stays open while a system or provider authorization prompt is displayed.
-- Five-minute local unlock window, manual locking, and memory/clipboard cleanup on lock or sleep.
+- Five-minute unlock window with search and selection preserved across opens. A recent Proton Pass index can resume after another Mac unlock and provider identity check. Manual lock and sleep clear it.
 - Concealed clipboard metadata and best-effort clearing after 30 seconds if unchanged.
 - Optional launch at login, no runtime package dependencies, and no background network service run by QuickVault.
 
@@ -56,7 +56,9 @@ Proton Pass's metadata-only list does not expose website URLs, so title/vault se
 
 ### Open QuickVault
 
-Obtain QuickVault from [GitHub Releases](https://github.com/ynnickw/QuickVault/releases) or build it locally. Launch it and select its stacked-lock icon in the macOS menu bar. Open **⋯ → Settings…** to select your provider; return to the menu bar, authenticate, and search. Click a login (or press Return), then explicitly select a copy action.
+Obtain QuickVault from [GitHub Releases](https://github.com/ynnickw/QuickVault/releases) or build it locally. Launch it and select its stacked-lock icon in the macOS menu bar. Open **⋯ → Settings…** to select your provider; return to the menu bar, authenticate, and search. Click the key, person or envelope on a result to copy a password, username or email. Click the title for labeled actions. QuickVault returns you to the previous app so you can paste with **⌘V**.
+
+Use **↑** and **↓** to select a login. **Return** copies the password, **⌘U** the username and **⌘E** the email when supported. **⌘R** refreshes the index and **⌘L** locks QuickVault.
 
 QuickVault never asks for a provider password, Secret Key, or API token. Setup errors link to official provider documentation.
 
@@ -74,7 +76,7 @@ Install Xcode Command Line Tools (macOS 14+ with Xcode 15.2+).
 git clone https://github.com/ynnickw/QuickVault.git
 cd QuickVault
 swift test
-./scripts/package.sh 0.3.0
+./scripts/package.sh 2.0.0
 ```
 
 The script builds both Intel and Apple Silicon binaries, combines them into a universal app, verifies the bundle signature and produces a ZIP and matching SHA-256 checksum in `dist/`. Extract and open the app bundle. For a Developer ID distribution build, supply a valid `SIGN_IDENTITY`; notarization must be performed separately.

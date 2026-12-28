@@ -49,6 +49,27 @@ final class ProtonPassTests: XCTestCase {
         ])
     }
 
+    func testInitialDiscoveryReusesFirstCheckAndRejectsAccountSwitch() async throws {
+        let runner = ProtonFixtureRunner([info, vaults, logins, switched])
+        let provider = ProtonPassProvider(runner: runner)
+        let accounts = try await provider.accounts()
+        XCTAssertTrue(accounts[0].canResumeCatalogue)
+        do {
+            _ = try await provider.initialItems(account: accounts[0])
+            XCTFail("Session changed during initial load")
+        } catch {
+            XCTAssertEqual(error as? ProviderError, .accountChanged)
+        }
+        let calls = await runner.calls
+        XCTAssertEqual(calls.map { $0[0] }, ["info", "vault", "item", "info"])
+    }
+
+    func testLockedSessionRequiresFullReload() async throws {
+        let runner = ProtonFixtureRunner([#"{"id":"test","session_has_lock":true}"#])
+        let accounts = try await ProtonPassProvider(runner: runner).accounts()
+        XCTAssertFalse(accounts[0].canResumeCatalogue)
+    }
+
     func testSessionChangeRejectedBeforeRead() async throws {
         let runner = ProtonFixtureRunner([switched])
         let provider = ProtonPassProvider(runner: runner)
@@ -94,7 +115,7 @@ final class ProtonPassTests: XCTestCase {
         XCTAssertTrue(provider.isInstalled)
         let accounts = try await provider.accounts()
         XCTAssertEqual(accounts.count, 1)
-        let items = try await provider.items(account: accounts[0])
+        let items = try await provider.initialItems(account: accounts[0])
         XCTAssertEqual(Set(items.map(\.id)).count, items.count)
         print("Live Proton metadata: \(items.count) active logins across \(Set(items.map(\.vaultID)).count) non-empty vaults.")
     }

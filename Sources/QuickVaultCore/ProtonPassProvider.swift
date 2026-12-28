@@ -24,6 +24,7 @@ public struct ProtonPassProvider: PasswordProvider {
         let id: String
         let username: String?
         let email: String?
+        let session_has_lock: Bool?
     }
     private struct VaultDTO: Decodable {
         let name: String
@@ -57,7 +58,8 @@ public struct ProtonPassProvider: PasswordProvider {
         guard let info = try? JSONDecoder().decode(InfoDTO.self, from: data),
               !info.id.isEmpty, info.id.utf8.count <= 256 else { throw ProviderError.invalidResponse }
         let label = [info.email, info.username].compactMap { $0 }.first(where: { !$0.isEmpty }) ?? "Proton Pass account"
-        return ProviderAccount(providerID: descriptor.id, accountID: info.id, label: label)
+        return ProviderAccount(providerID: descriptor.id, accountID: info.id, label: label,
+                               canResumeCatalogue: info.session_has_lock == false)
     }
 
     private func verifyAccount(_ account: ProviderAccount) async throws {
@@ -76,6 +78,14 @@ public struct ProtonPassProvider: PasswordProvider {
 
     public func items(account: ProviderAccount) async throws -> [VaultItem] {
         try await verifyAccount(account)
+        return try await initialItems(account: account)
+    }
+
+    public func initialItems(account: ProviderAccount) async throws -> [VaultItem] {
+        // The initial discovery already made a signed info request. Always recheck before delivery.
+        guard account.providerID == descriptor.id, !account.accountID.isEmpty else {
+            throw ProviderError.invalidIdentifier
+        }
         let data = try await runner.run(["vault", "list", "--output", "json"], maximumBytes: 4_194_304)
         guard let response = try? JSONDecoder().decode(VaultsDTO.self, from: data) else {
             throw ProviderError.invalidResponse
@@ -84,20 +94,22 @@ public struct ProtonPassProvider: PasswordProvider {
         let vaults = response.vaults.filter {
             Self.validID($0.share_id) && Self.validID($0.vault_id) && seen.insert($0.share_id).inserted
         }
-        // Bound concurrency to avoid competing for the CLI's local session cache.
-        var items: [VaultItem] = []
-        for start in stride(from: 0, to: vaults.count, by: 2) {
-            try Task.checkCancellation()
-            let batch = Array(vaults[start..<min(start + 2, vaults.count)])
-            let loaded = try await withThrowingTaskGroup(of: [VaultItem].self) { group in
-                for vault in batch {
+        // Keep a bounded queue moving even when one large vault is slow.
+        let items = try await withThrowingTaskGroup(of: [VaultItem].self) { group in
+            var pending = vaults.makeIterator()
+            for _ in 0..<min(4, vaults.count) {
+                guard let vault = pending.next() else { break }
+                group.addTask { try await list(vault: vault, account: account) }
+            }
+            var result: [VaultItem] = []
+            for try await entries in group {
+                result.append(contentsOf: entries)
+                try Task.checkCancellation()
+                if let vault = pending.next() {
                     group.addTask { try await list(vault: vault, account: account) }
                 }
-                var result: [VaultItem] = []
-                for try await entry in group { result.append(contentsOf: entry) }
-                return result
             }
-            items.append(contentsOf: loaded)
+            return result
         }
         try await verifyAccount(account)
         return items

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-0.3.0}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a numeric version (e.g. 0.3.0)." >&2; exit 2; }
+version="${1:-2.0.0}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a numeric version (e.g. 2.0.0)." >&2; exit 2; }
 out="$PWD/dist"
 mkdir -p "$out"
 stage="$(mktemp -d "$out/.stage.XXXXXX")"
