@@ -86,7 +86,8 @@ public struct QuickVaultSettingsView: View {
     let pane: SettingsPane
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginItemMessage: String?
-    @State private var checked = false
+    @State private var installedIDs: Set<String>
+    @State private var checks = 0
 
     @MainActor public init(model: VaultModel, preferences: VaultPreferences? = nil,
                            shortcuts: VaultShortcuts? = nil, pane: SettingsPane = .general) {
@@ -94,25 +95,36 @@ public struct QuickVaultSettingsView: View {
         self.preferences = preferences ?? VaultPreferences()
         self.shortcuts = shortcuts ?? VaultShortcuts()
         self.pane = pane
+        _installedIDs = State(initialValue: pane == .general ? model.registry.installedIDs : [])
     }
 
     public var body: some View {
+        Group {
+            if pane == .general {
+                ScrollView { content }.scrollBounceBehavior(.basedOnSize)
+            } else {
+                content
+            }
+        }
+        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .tint(.primary)
+        .onAppear { updateState() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { event in
+            guard (event.object as? NSWindow)?.delegate is SettingsWindowController else { return }
+            updateState()
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 18) {
             switch pane {
             case .general: general
             case .shortcuts: keyboard
             case .security: security
             }
-            Spacer(minLength: 0)
         }
         .padding(.horizontal, 24).padding(.vertical, 19)
-        .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-        .background(Color(nsColor: .windowBackgroundColor))
-        .tint(.primary)
-        .onAppear { updateState() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            updateState()
-        }
     }
 
     private var general: some View {
@@ -150,35 +162,70 @@ public struct QuickVaultSettingsView: View {
                         .buttonStyle(.link).font(.caption)
                 }
             }
-            VStack(alignment: .leading, spacing: 7) {
-                heading("Password manager")
-                settingGroup {
-                    HStack(spacing: 10) {
-                        Image(systemName: "key.horizontal").font(.system(size: 17)).frame(width: 24)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Picker("Password manager", selection: Binding(
-                                get: { model.providerID },
-                                set: { checked = false; model.switchProvider($0) }
-                            )) {
-                                ForEach(model.registry.providers, id: \.descriptor.id) { provider in
-                                    Text(provider.descriptor.name).tag(provider.descriptor.id)
-                                }
-                            }
-                            .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).fixedSize()
-                            .disabled(model.operation != nil)
-                            Text(model.installed ? (checked ? "CLI installation found" : "CLI installed") : "CLI setup required")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Button("Setup guide") { NSWorkspace.shared.open(model.provider.descriptor.setupURL) }
-                        Button { model.checkInstallation(); checked = true } label: {
-                            Image(systemName: "arrow.clockwise")
-                        }.help("Check installation").accessibilityLabel("Check installation")
-                    }.padding(.horizontal, 12).frame(height: 56)
-                }
-                Text("Changing password managers locks QuickVault.").font(.caption).foregroundStyle(.secondary)
-            }
+            passwordManagers
         }
+    }
+
+    private var passwordManagers: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                heading("Password manager")
+                Spacer()
+                Menu("Setup guides") {
+                    ForEach(model.registry.descriptors) { provider in
+                        Button { NSWorkspace.shared.open(provider.setupURL) } label: {
+                            Label {
+                                Text(provider.name)
+                            } icon: {
+                                model.artwork.logo(for: provider, size: 16)
+                            }
+                        }
+                    }
+                }.fixedSize().controlSize(.small)
+                Button {
+                    checkInstallations()
+                    checks += 1
+                } label: {
+                    Image(systemName: "arrow.clockwise").symbolEffect(.bounce, value: checks)
+                }
+                .controlSize(.small).help("Check installations").accessibilityLabel("Check installations")
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 206), spacing: 10)], spacing: 8) {
+                ForEach(model.registry.descriptors) { provider in
+                    providerChoice(provider)
+                }
+            }
+            .disabled(model.operation != nil)
+            Text("Changing password managers locks QuickVault.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func providerChoice(_ provider: ProviderDescriptor) -> some View {
+        let selected = provider.id == model.providerID
+        let installed = selected ? model.installed : installedIDs.contains(provider.id)
+        let status = installed ? "CLI installed" : "Setup required"
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Button {
+            model.switchProvider(provider.id)
+        } label: {
+            HStack(spacing: 10) {
+                model.artwork.logo(for: provider, size: 30)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(provider.name).font(.system(size: 13, weight: .medium))
+                    Text(status).font(.caption).foregroundStyle(.secondary)
+                }.lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 15)).foregroundStyle(selected ? .primary : .tertiary)
+            }
+            .padding(.horizontal, 13).frame(height: 58)
+            .background(.primary.opacity(selected ? 0.065 : 0.03), in: shape)
+            .overlay(shape.strokeBorder(.primary.opacity(selected ? 0.8 : 0.10), lineWidth: selected ? 1.5 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain).help(provider.name + " · " + status)
+        .accessibilityLabel(provider.name).accessibilityValue(status)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var keyboard: some View {
@@ -247,12 +294,21 @@ public struct QuickVaultSettingsView: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 7) {
-                heading("Proton Pass")
-                settingGroup {
-                    setting("Keep login titles in memory for faster reopening", "bolt", isOn: $preferences.options.fastResume)
+                let provider = model.provider.descriptor
+                HStack(spacing: 6) {
+                    model.artwork.logo(for: provider, size: 18)
+                    heading(provider.name)
                 }
-                Text("After a timeout, unlock again to reuse the list for the same account. The list expires after 30 minutes. Manual lock and sleep clear it immediately.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if provider.supportsCatalogueResume {
+                    settingGroup {
+                        setting("Keep login titles in memory for faster reopening", "bolt", isOn: $preferences.options.fastResume)
+                    }
+                    Text("After a timeout, unlock again to reuse the list for the same account. The list expires after 30 minutes. Manual lock and sleep clear it immediately.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("QuickVault clears the login list when it locks and reloads it after you unlock.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -297,8 +353,13 @@ public struct QuickVaultSettingsView: View {
             .overlay(alignment: .bottom) { if !last { Divider().padding(.horizontal, 13) } }
     }
 
-    private func updateState() {
+    private func checkInstallations() {
         model.checkInstallation()
+        if pane == .general { installedIDs = model.registry.installedIDs }
+    }
+
+    private func updateState() {
+        checkInstallations()
         let status = SMAppService.mainApp.status
         launchAtLogin = status == .enabled || status == .requiresApproval
         loginItemMessage = status == .requiresApproval ? "Approve in Login Items…" : nil

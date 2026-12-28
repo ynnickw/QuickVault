@@ -39,6 +39,7 @@ import QuickVaultCore
         }
     }
     public let registry: ProviderRegistry
+    let artwork: ProviderArtwork
     @Published public private(set) var providerID: String
     @Published public private(set) var installed = false
     @Published public private(set) var unlocked = false
@@ -87,9 +88,11 @@ import QuickVaultCore
     private var catalogue: (account: ProviderAccount, items: [VaultItem], expires: Date)?
 
     public init(registry: ProviderRegistry, authenticator: any DeviceAuthenticating,
-                clipboard: ExpiringClipboard, sessionDuration: TimeInterval = 300, preferredProviderID: String? = nil) {
+                clipboard: ExpiringClipboard, sessionDuration: TimeInterval = 300, preferredProviderID: String? = nil,
+                resources: URL? = Bundle.main.resourceURL) {
         precondition(!registry.providers.isEmpty)
         self.registry = registry
+        self.artwork = ProviderArtwork(resources: resources)
         self.auth = authenticator
         self.clipboard = clipboard
         self.sessionDuration = sessionDuration
@@ -113,7 +116,10 @@ import QuickVaultCore
         if let selected, !filtered.contains(selected) { self.selected = nil }
     }
 
-    public func checkInstallation() { installed = provider.isInstalled }
+    public func checkInstallation() {
+        let available = provider.isInstalled
+        if installed != available { installed = available }
+    }
 
     public func configure(_ settings: VaultOptions) {
         options = settings.validated()
@@ -253,7 +259,8 @@ import QuickVaultCore
         guard valid(token), unlocked, expiresAt > Date() else { return }
         items = loaded.filter { $0.account == selectedAccount }.sorted(by: ItemSearch.ordered)
         if let vaultID, !items.contains(where: { $0.vaultID == vaultID }) { self.vaultID = nil }
-        if options.fastResume && selectedAccount.canResumeCatalogue && !items.isEmpty {
+        if options.fastResume && provider.descriptor.supportsCatalogueResume &&
+            selectedAccount.canResumeCatalogue && !items.isEmpty {
             let lifetime: TimeInterval = 30 * 60
             catalogue = (selectedAccount, items, Date().addingTimeInterval(lifetime))
             catalogueExpiry = Task { [weak self] in

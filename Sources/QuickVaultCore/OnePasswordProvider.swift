@@ -4,7 +4,7 @@ public struct OnePasswordProvider: PasswordProvider {
     public static let id = "onepassword"
     public static let signatureRequirement = #"anchor apple generic and identifier "com.1password.op" and certificate leaf[subject.OU] = "2BUA8C4S2C""#
     public let descriptor = ProviderDescriptor(
-        id: id, name: "1Password", logoResource: "onepassword",
+        id: id, name: "1Password",
         setupURL: URL(string: "https://developer.1password.com/docs/cli/app-integration/")!,
         setupInstructions: "Install the official 1Password CLI (op), sign in to 1Password for Mac, and enable Settings → Developer → Integrate with 1Password CLI.",
         appBundleID: "com.1password.1password", supportsDomainSearch: true

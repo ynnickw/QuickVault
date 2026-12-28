@@ -16,20 +16,17 @@ public struct QuickVaultView: View {
     @ObservedObject private var icons: ProjectIcons
     @FocusState private var searchFocused: Bool
     @State private var showingDetails = false
-    private let icon: NSImage?
     private let onDismiss: () -> Void
     private let onOpenSettings: () -> Void
     private let onResize: (NSSize) -> Void
 
-    @MainActor public init(model: VaultModel, assets: URL? = Bundle.main.resourceURL?.appendingPathComponent("Providers"),
-                icons: ProjectIcons? = nil,
+    @MainActor public init(model: VaultModel, icons: ProjectIcons? = nil,
                 showingDetails: Bool = false, onDismiss: @escaping () -> Void = {},
                 onResize: @escaping (NSSize) -> Void = { _ in },
                 onOpenSettings: @escaping () -> Void = {}) {
         self.model = model
         self.icons = icons ?? ProjectIcons()
         self._showingDetails = State(initialValue: showingDetails)
-        self.icon = assets.flatMap { NSImage(contentsOf: $0.deletingLastPathComponent().appendingPathComponent("QuickVault.png")) }
         self.onDismiss = onDismiss
         self.onResize = onResize
         self.onOpenSettings = onOpenSettings
@@ -114,10 +111,19 @@ public struct QuickVaultView: View {
         }
     }
 
+    private var provider: ProviderDescriptor { model.provider.descriptor }
+
+    private func providerLabel(size: CGFloat) -> some View {
+        HStack(spacing: 5) {
+            model.artwork.logo(for: provider, size: size)
+            Text(provider.name).lineLimit(1)
+        }
+    }
+
     private var menu: some View {
         Menu {
             if let current = model.account {
-                Text(model.provider.descriptor.name + " · " + current.label)
+                Text(provider.name + " · " + current.label)
                 if model.accounts.count > 1 {
                     Menu("Switch account") {
                         ForEach(model.accounts) { account in
@@ -135,10 +141,15 @@ public struct QuickVaultView: View {
             }
             Button("Settings…") { onOpenSettings() }
                 .keyboardShortcut(",").disabled(model.operation != nil)
-            Button("Open " + model.provider.descriptor.name) {
-                let provider = model.provider.descriptor
-                NSWorkspace.shared.open(NSWorkspace.shared.urlForApplication(withBundleIdentifier: provider.appBundleID)
-                                        ?? provider.setupURL)
+            Button {
+                let app = provider.appBundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+                NSWorkspace.shared.open(app ?? provider.setupURL)
+            } label: {
+                Label {
+                    Text(provider.appBundleID == nil ? "\(provider.name) setup guide" : "Open \(provider.name)")
+                } icon: {
+                    model.artwork.logo(for: provider, size: 16)
+                }
             }
             Divider()
             Button("Quit QuickVault") { model.lock(); NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -153,21 +164,21 @@ public struct QuickVaultView: View {
     private var welcome: some View {
         VStack(spacing: 12) {
             HStack(spacing: 9) {
-                if let icon {
+                if let icon = model.artwork.appIcon {
                     Image(nsImage: icon).resizable().frame(width: 46, height: 46).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text("QuickVault").font(.system(size: 15, weight: .semibold))
-                    Text(model.provider.descriptor.name).font(.callout).foregroundStyle(.secondary)
+                    providerLabel(size: 14).font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
                 menu
             }
             if !model.installed {
-                Text(model.provider.descriptor.setupInstructions)
+                Text(provider.setupInstructions)
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Setup guide") { NSWorkspace.shared.open(model.provider.descriptor.setupURL) }
+                    Button("Setup guide") { NSWorkspace.shared.open(provider.setupURL) }
                     Spacer()
                     Button("Check again") { model.checkInstallation() }
                 }
@@ -203,7 +214,7 @@ public struct QuickVaultView: View {
     private var accountSelection: some View {
         VStack(spacing: 14) {
             HStack {
-                Text(model.provider.descriptor.name).font(.headline)
+                providerLabel(size: 20).font(.headline)
                 Spacer()
                 lockButton
                 menu
@@ -212,7 +223,7 @@ public struct QuickVaultView: View {
                 Text(model.status ?? "Connect your account to continue.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Setup guide") { NSWorkspace.shared.open(model.provider.descriptor.setupURL) }
+                    Button("Setup guide") { NSWorkspace.shared.open(provider.setupURL) }
                     Button("Retry") { model.refresh() }
                 }
             } else {
@@ -265,14 +276,14 @@ public struct QuickVaultView: View {
     private var search: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundStyle(.secondary)
-                TextField("Search logins", text: $model.query)
+                model.artwork.logo(for: provider, size: 20).help(provider.name)
+                TextField("Search \(provider.name)", text: $model.query)
                     .textFieldStyle(.plain).font(.system(size: 16)).focused($searchFocused)
                     .onSubmit { copyActive(.password) }
                     .onKeyPress(.downArrow) { moveSelection(by: 1) }
                     .onKeyPress(.upArrow) { moveSelection(by: -1) }
                     .onAppear { focusSearch() }
-                    .accessibilityLabel("Search logins and projects")
+                    .accessibilityLabel("Search \(provider.name) logins and projects")
                     .disabled(model.operation?.isCopying == true)
                 if !model.query.isEmpty {
                     Button { model.query = ""; focusSearch() } label: {
@@ -460,7 +471,7 @@ public struct QuickVaultView: View {
                     .accessibilityLabel("Copy " + field.rawValue)
                 }
             } else {
-                Text(model.provider.descriptor.name).foregroundStyle(.secondary)
+                Text(provider.name).foregroundStyle(.secondary)
                 Spacer()
                 lockButton
             }

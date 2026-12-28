@@ -5,7 +5,7 @@ import QuickVaultUI
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let model = VaultModel(
-        registry: ProviderRegistry([OnePasswordProvider(), ProtonPassProvider()]),
+        registry: .builtIn,
         preferredProviderID: UserDefaults.standard.string(forKey: "selectedProvider")
     )
     private let popover = NSPopover()

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased · QuickVault 2.1.1
+
+- See all supported password managers, their logos and installation status in General. The active provider appears in the unlock panel, search and Security. Open setup guides without switching providers.
+- Register each new provider once. Its descriptor supplies its name, artwork, setup information and supported settings.
+
 ## Unreleased · QuickVault 2.1.0
 
 - Open or hide QuickVault from any app with **⌃⇧Space**. Record a different shortcut or an optional global lock shortcut in Settings.

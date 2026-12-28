@@ -37,6 +37,9 @@ ditto -c -k --norsrc --keepParent "$app" "$stage/$archive"
 ditto -x -k "$stage/$archive" "$stage/verify"
 unpacked="$stage/verify/QuickVault.app"
 codesign --verify --strict --all-architectures "$unpacked"
+for logo in Resources/Providers/*.png; do
+  cmp "$logo" "$unpacked/Contents/$logo"
+done
 architectures="$(lipo -archs "$unpacked/Contents/MacOS/QuickVault")"
 if [[ " $architectures " != *" arm64 "* || " $architectures " != *" x86_64 "* ]]; then
   echo "Universal build missing an architecture." >&2

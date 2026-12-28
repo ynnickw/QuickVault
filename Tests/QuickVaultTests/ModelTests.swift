@@ -13,7 +13,7 @@ import QuickVaultCore
 
 private actor DemoProvider: PasswordProvider {
     nonisolated let descriptor: ProviderDescriptor
-    nonisolated let isInstalled = true
+    nonisolated let isInstalled: Bool
     nonisolated let demoAccount: ProviderAccount
     private(set) var reads: [(CredentialField, VaultItem)] = []
     private(set) var catalogueReads = 0
@@ -21,10 +21,12 @@ private actor DemoProvider: PasswordProvider {
     private var alternateAccount: ProviderAccount?
     private let extraItems: Int
     let delay: UInt64
-    init(delay: UInt64 = 0, isProton: Bool = false, extraItems: Int = 0) {
+    init(delay: UInt64 = 0, isProton: Bool = false, extraItems: Int = 0,
+         customDescriptor: ProviderDescriptor? = nil, installed: Bool = true) {
         self.delay = delay
         self.extraItems = extraItems
-        descriptor = isProton ? ProtonPassProvider().descriptor : OnePasswordProvider().descriptor
+        isInstalled = installed
+        descriptor = customDescriptor ?? (isProton ? ProtonPassProvider().descriptor : OnePasswordProvider().descriptor)
         demoAccount = ProviderAccount(providerID: descriptor.id, accountID: "demo", label: "demo@example.invalid",
                                       canResumeCatalogue: isProton)
     }
@@ -66,6 +68,53 @@ private actor DemoProvider: PasswordProvider {
 }
 
 @MainActor final class ModelTests: XCTestCase {
+    private var resources: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources")
+    }
+
+    func testEveryBuiltInProviderHasLocalArtwork() async throws {
+        let registry = ProviderRegistry.builtIn
+        let artwork = ProviderArtwork(resources: resources)
+        XCTAssertFalse(registry.descriptors.isEmpty)
+        for provider in registry.descriptors {
+            XCTAssertEqual(registry.provider(id: provider.id)?.descriptor, provider)
+            let image = try XCTUnwrap(artwork.image(for: provider), "Add Providers/\(provider.logoResource).png")
+            XCTAssertTrue(image.isValid)
+            XCTAssertTrue(artwork.image(for: provider) === image)
+        }
+    }
+
+    func testThirdProviderUsesRegistryDefaultsAndSwitchesWithoutArtwork() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let extra = ProviderDescriptor(id: "sample", name: "Sample",
+            setupURL: try XCTUnwrap(URL(string: "https://example.invalid/guide")), setupInstructions: "Sample setup")
+        let registry = ProviderRegistry([DemoProvider(installed: false), DemoProvider(isProton: true),
+                                         DemoProvider(customDescriptor: extra)])
+        XCTAssertEqual(registry.descriptors.map(\.id), ["onepassword", "protonpass", "sample"])
+        XCTAssertEqual(registry.installedIDs, ["protonpass", "sample"])
+        XCTAssertEqual(extra.logoResource, extra.id)
+        XCTAssertNil(extra.appBundleID)
+        XCTAssertFalse(extra.supportsCatalogueResume)
+        let model = VaultModel(registry: registry, authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board), resources: resources)
+        XCTAssertTrue(model.provider.descriptor.supportsCatalogueResume)
+        XCTAssertNil(model.artwork.image(for: extra))
+        var persisted: String?
+        model.onProviderChanged = { persisted = $0 }
+        model.switchProvider(extra.id)
+        XCTAssertEqual(persisted, extra.id)
+        XCTAssertEqual(model.provider.descriptor, extra)
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        XCTAssertEqual(model.account?.providerID, extra.id)
+        XCTAssertFalse(model.items.isEmpty)
+        model.switchProvider("onepassword")
+        XCTAssertFalse(model.installed)
+        XCTAssertFalse(model.unlocked)
+    }
+
     private func waitUntil(_ condition: @MainActor () -> Bool) async throws {
         for _ in 0..<200 {
             if condition() { return }
@@ -434,8 +483,8 @@ private actor DemoProvider: PasswordProvider {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
         let model = VaultModel(registry: ProviderRegistry([DemoProvider(), DemoProvider(isProton: true)]),
-            authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board), preferredProviderID: "protonpass")
-        let assets = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/Providers")
+            authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board), preferredProviderID: "protonpass",
+            resources: resources)
         func render<Content: View>(_ name: String, content: Content) throws {
             let view = NSHostingView(rootView: content.environment(\.colorScheme, .dark))
             view.frame = NSRect(origin: .zero, size: model.panelSize)
@@ -453,16 +502,16 @@ private actor DemoProvider: PasswordProvider {
             let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
             try png.write(to: out.appendingPathComponent(name + ".png"))
         }
-        try render("locked", content: QuickVaultView(model: model, assets: assets))
+        try render("locked", content: QuickVaultView(model: model))
         model.unlock()
         try await waitUntil { model.operation == nil }
-        try render("search", content: QuickVaultView(model: model, assets: assets))
+        try render("search", content: QuickVaultView(model: model))
         model.selected = model.items[0]
-        try render("detail", content: QuickVaultView(model: model, assets: assets, showingDetails: true))
+        try render("detail", content: QuickVaultView(model: model, showingDetails: true))
         model.switchProvider("onepassword")
         model.unlock()
         try await waitUntil { model.operation == nil }
-        try render("onepassword", content: QuickVaultView(model: model, assets: assets))
+        try render("onepassword", content: QuickVaultView(model: model))
         model.lock()
         model.switchProvider("protonpass")
         let controller = SettingsWindowController(model: model, preferences: VaultPreferences(), shortcuts: VaultShortcuts())

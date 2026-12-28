@@ -1,19 +1,23 @@
 import Foundation
 
-public struct ProviderDescriptor: Equatable, Sendable {
+public struct ProviderDescriptor: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
     public let logoResource: String
     public let setupURL: URL
     public let setupInstructions: String
-    public let appBundleID: String
+    public let appBundleID: String?
     public let supportsDomainSearch: Bool
+    /// A specific session must also opt in via ProviderAccount.canResumeCatalogue.
+    public let supportsCatalogueResume: Bool
 
-    public init(id: String, name: String, logoResource: String, setupURL: URL,
-                setupInstructions: String, appBundleID: String, supportsDomainSearch: Bool = false) {
-        self.id = id; self.name = name; self.logoResource = logoResource
+    public init(id: String, name: String, logoResource: String? = nil, setupURL: URL,
+                setupInstructions: String, appBundleID: String? = nil, supportsDomainSearch: Bool = false,
+                supportsCatalogueResume: Bool = false) {
+        self.id = id; self.name = name; self.logoResource = logoResource ?? id
         self.setupURL = setupURL; self.setupInstructions = setupInstructions
         self.appBundleID = appBundleID; self.supportsDomainSearch = supportsDomainSearch
+        self.supportsCatalogueResume = supportsCatalogueResume
     }
 }
 
@@ -77,10 +81,24 @@ public extension PasswordProvider {
 }
 
 public struct ProviderRegistry: Sendable {
+    /// Registration order is the default preference when multiple CLIs are installed.
+    public static let builtIn = ProviderRegistry([
+        OnePasswordProvider(),
+        ProtonPassProvider()
+    ])
+
     public let providers: [any PasswordProvider]
-    public init(_ providers: [any PasswordProvider]) { self.providers = providers }
+    public let descriptors: [ProviderDescriptor]
+    public init(_ providers: [any PasswordProvider]) {
+        self.providers = providers
+        descriptors = providers.map(\.descriptor)
+        precondition(Set(descriptors.map(\.id)).count == providers.count, "Provider IDs must be unique")
+    }
     public func provider(id: String) -> (any PasswordProvider)? {
         providers.first { $0.descriptor.id == id }
+    }
+    public var installedIDs: Set<String> {
+        Set(providers.compactMap { $0.isInstalled ? $0.descriptor.id : nil })
     }
 }
 

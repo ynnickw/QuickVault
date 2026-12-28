@@ -30,10 +30,10 @@ public struct ProtonPassProvider: PasswordProvider {
     public static let id = "protonpass"
     public static let signatureRequirement = #"anchor apple generic and identifier "pass_cli" and certificate leaf[subject.OU] = "2SB5Z68H26""#
     public let descriptor = ProviderDescriptor(
-        id: id, name: "Proton Pass", logoResource: "protonpass",
+        id: id, name: "Proton Pass",
         setupURL: URL(string: "https://protonpass.github.io/pass-cli/get-started/installation/")!,
         setupInstructions: "Install the official Proton Pass CLI (pass-cli), then sign in using pass-cli login. If the CLI session is locked, unlock it in your terminal. The Proton Pass desktop app is optional.",
-        appBundleID: "me.proton.pass.electron"
+        appBundleID: "me.proton.pass.electron", supportsCatalogueResume: true
     )
     private let runner: any CommandRunning
     private let sessionFile: URL?

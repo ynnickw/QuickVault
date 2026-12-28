@@ -34,7 +34,9 @@ The packaging script checks the signature and both architectures on the extracte
 
 ## Connect a provider
 
-QuickVault uses one provider at a time. Choose it in **⋯ → Settings → General**. The CLI must be installed under `/opt/homebrew/bin` or `/usr/local/bin`. Use the refresh button beside **Setup guide** to check the installation.
+Choose a password manager in **⋯ → Settings → General**. The checkmark identifies the active provider. Its logo also appears when you unlock and search. Switching managers locks QuickVault.
+
+Open **Setup guides** for installation instructions without switching providers. The refresh button checks for supported CLIs in `/opt/homebrew/bin` and `/usr/local/bin`. **CLI installed** means the command is available. The provider handles sign-in separately.
 
 | Provider | Setup | Available actions |
 | --- | --- | --- |

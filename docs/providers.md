@@ -13,13 +13,33 @@ NSStatusItem / SwiftUI popover
    ProtonPassProvider ── signed official pass-cli ── Proton Pass
 ```
 
-- **QuickVaultCore** contains provider contracts, type-safe metadata, in-memory search, and a cancellable, bounded signed-process runner.
+- **QuickVaultCore** contains the provider registry, provider contracts, type-safe metadata, in-memory search, and a cancellable, bounded signed-process runner.
 - **QuickVaultUI** owns device authentication, session state, clipboard lifetime, search and the native panel. It knows nothing about CLI argument layouts.
-- **QuickVault** is the AppKit application entry point. It registers reviewed providers and handles system sleep/popup focus transitions.
+- **QuickVault** is the AppKit application entry point. It starts the built-in registry and handles system sleep and panel focus.
 
 ## Adding another provider
 
-Implement the `PasswordProvider` protocol with a stable descriptor; explicitly scoped accounts; metadata-only items; and a single-value read method. Add a reviewed, locally bundled official provider logo (include provenance and trademark terms). Register the adapter in the application and add contract tests for authentication errors, ID scoping, metadata-only reads, and cancellation. Never pass user-entered search strings as shell instructions, and never index secret values. Don't load executable plugins or ask for provider master credentials. UI search and authentication should not need provider-specific changes. Provider selection is owned by the separate Settings window; the quick-access popup uses the selected provider only.
+1. Implement `PasswordProvider` in `Sources/QuickVaultCore`. Give its descriptor a unique, stable ID. QuickVault saves that ID as the user's selection and uses it to find the logo.
+2. Add the official square PNG as `Resources/Providers/<id>.png` and record its source and trademark terms in `THIRD_PARTY_NOTICES.md`. To use another file name, set `logoResource` to the file stem. The packager copies all provider PNGs and checks them after extraction.
+3. Add the adapter instance to [ProviderRegistry.builtIn](../Sources/QuickVaultCore/Provider.swift). The first installed adapter is the default when there is no saved choice. Settings, setup guides, search and unlock use the registry automatically. Only Settings can change the active manager.
+4. Run `swift test` and `./scripts/package.sh`. Every registered provider needs readable artwork. Use synthetic tests to cover account scoping, metadata-only listing, missing fields, cancellation and authentication errors.
+
+A minimal descriptor looks like this.
+
+```swift
+let descriptor = ProviderDescriptor(
+    id: "example",
+    name: "Example",
+    setupURL: URL(string: "https://example.invalid/setup")!,
+    setupInstructions: "Install the official CLI and sign in."
+)
+```
+
+This example uses `Resources/Providers/example.png`. Set `appBundleID` for a companion Mac app. Without one, the panel links to the setup guide. The UI uses a key symbol if a local image is unavailable.
+
+Keep installation checks local and inexpensive. Scope each item to its account and request only the field chosen by the user. Never pass search text to a shell, index secrets, load executable plugins or collect a provider master password.
+
+Login list reuse is off for new adapters. Only set `supportsCatalogueResume` if the adapter can verify the live account after a fresh Mac unlock. Individual sessions must also report `canResumeCatalogue` before QuickVault retains a list across a timeout.
 
 ## 1Password adapter
 
