@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-2.0.0}"
+version="${1:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Use a numeric version (e.g. 2.0.0)." >&2; exit 2; }
 out="$PWD/dist"
 mkdir -p "$out"
@@ -15,6 +15,8 @@ for arch in arm64 x86_64; do
   cp "$bin" "$stage/QuickVault-$arch"
 done
 lipo -create "$stage/QuickVault-arm64" "$stage/QuickVault-x86_64" -output "$app/Contents/MacOS/QuickVault"
+# SwiftPM's debug map embeds the absolute checkout and object paths.
+xcrun strip -S -x "$app/Contents/MacOS/QuickVault"
 chmod 755 "$app/Contents/MacOS/QuickVault"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
@@ -28,11 +30,27 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
 else
   codesign --force --sign - "$app"
 fi
-codesign --verify --strict "$app"
-architectures="$(lipo -archs "$app/Contents/MacOS/QuickVault")"
-[[ " $architectures " == *" arm64 "* && " $architectures " == *" x86_64 "* ]] || { echo "Universal build missing an architecture." >&2; exit 1; }
-plutil -lint "$app/Contents/Info.plist"
-zip="$out/QuickVault-$version-macos-universal.zip"
-ditto -c -k --keepParent "$app" "$zip"
-(cd "$out"; shasum -a 256 "$(basename "$zip")" > "$(basename "$zip").sha256")
-printf '\nRelease files:\n%s\n%s\n' "$zip" "$zip.sha256"
+archive="QuickVault-$version-macos-universal.zip"
+ditto -c -k --norsrc --keepParent "$app" "$stage/$archive"
+
+# Verify exactly what a user gets after unpacking the download.
+ditto -x -k "$stage/$archive" "$stage/verify"
+unpacked="$stage/verify/QuickVault.app"
+codesign --verify --strict --all-architectures "$unpacked"
+architectures="$(lipo -archs "$unpacked/Contents/MacOS/QuickVault")"
+if [[ " $architectures " != *" arm64 "* || " $architectures " != *" x86_64 "* ]]; then
+  echo "Universal build missing an architecture." >&2
+  exit 1
+fi
+plutil -lint "$unpacked/Contents/Info.plist"
+if LC_ALL=C grep -aqF "$PWD/" "$unpacked/Contents/MacOS/QuickVault"; then
+  echo "Release executable contains a local build path." >&2
+  exit 1
+fi
+(
+  cd "$stage"
+  shasum -a 256 "$archive" > "$archive.sha256"
+  shasum -a 256 -c "$archive.sha256"
+)
+mv "$stage/$archive" "$stage/$archive.sha256" "$out/"
+printf '\nRelease files:\n%s\n%s\n' "$out/$archive" "$out/$archive.sha256"

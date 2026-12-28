@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased · QuickVault 2.0.0
+
+- Search and copy from a compact monochrome menu-bar panel. Click a field icon on a result or press **Return** for the password, **⌘U** for the username, or **⌘E** for email where supported. The panel closes after a successful copy so you can paste in the previous app.
+- Reopen to the same search and selection during the five-minute unlock window. Use **⌘R** to pick up changes from the provider or **⌘L** to clear the local session.
+- Load up to four Proton Pass vaults concurrently and sort the index once per load. When the CLI has no session lock, the in-memory index can resume for up to 30 minutes after a fresh Mac unlock and provider identity check. The index contains login metadata only.
+- Choose your provider and login-item preference in the smaller Settings window. The new app icon uses stacked cards and a keyhole.
+- Verify the extracted universal app during packaging and omit local build paths and filesystem metadata from the ZIP.
+
 ## 0.3.0 — QuickVault
 
 - Replace the app and in-panel icon with the selected original silver vault-drawer concept; regenerate the universal macOS iconset and fixture previews.

@@ -12,4 +12,4 @@ Locking cancels pending operations and clears the clipboard if QuickVault still 
 
 ## Reporting
 
-Report security issues using GitHub's private vulnerability reporting feature if available, rather than public issues. Do not attach real credentials, vault dumps, account identifiers or raw CLI output. Describe the version, environment, impact and expected behavior using synthetic data. We will review reports with care. For distribution, verify release hashes and prefer source builds until Developer ID signed/notarized releases are available.
+Use [GitHub private vulnerability reporting](https://github.com/ynnickw/QuickVault/security/advisories/new). Include the version, environment, impact and steps to reproduce using synthetic data. Keep credentials, vault dumps, account identifiers and raw CLI output out of the report. For distribution, verify release hashes and prefer source builds until Developer ID signing and notarization are available.
