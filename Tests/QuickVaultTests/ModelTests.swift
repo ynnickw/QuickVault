@@ -602,6 +602,25 @@ private actor DemoProvider: PasswordProvider, SessionCachingProvider {
         model.lock()
     }
 
+    // Some AppKit buttons track the mouse until release inside mouseDown.
+    // Queue the release first, then deliver it ourselves if SwiftUI didn't consume it.
+    private func click(_ window: NSWindow, at point: NSPoint) async throws {
+        try await Task.sleep(for: .milliseconds(160))
+        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        let down = try mouse(.leftMouseDown)
+        let up = try mouse(.leftMouseUp)
+        NSApp.postEvent(up, atStart: true)
+        window.sendEvent(down)
+        if let pending = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .default, dequeue: true) {
+            NSApp.sendEvent(pending)
+        }
+        try await Task.sleep(for: .milliseconds(90))
+    }
+
     func testRowClicksSelectCopyAndShowDetails() async throws {
         _ = NSApplication.shared
         let board = NSPasteboard.withUniqueName()
@@ -619,17 +638,7 @@ private actor DemoProvider: PasswordProvider, SessionCachingProvider {
         window.makeKeyAndOrderFront(nil)
         defer { window.orderOut(nil) }
         func click(_ x: CGFloat, _ y: CGFloat) async throws {
-            try await Task.sleep(for: .milliseconds(160))
-            func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
-                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: model.panelSize.height - y),
-                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-            }
-            let down = try mouse(.leftMouseDown)
-            let up = try mouse(.leftMouseUp)
-            window.sendEvent(down)
-            window.sendEvent(up)
-            try await Task.sleep(for: .milliseconds(90))
+            try await self.click(window, at: NSPoint(x: x, y: model.panelSize.height - y))
         }
         let target = model.filtered[1]
         try await click(220, 183) // Empty space in the second row.
@@ -674,14 +683,7 @@ private actor DemoProvider: PasswordProvider, SessionCachingProvider {
         window.makeKeyAndOrderFront(nil)
         defer { window.orderOut(nil) }
         for (x, expected) in [(105.0, "alex@example.com"), (313.0, "fixture")] {
-            try await Task.sleep(for: .milliseconds(160))
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type,
-                    location: NSPoint(x: x, y: model.panelSize.height - 128), modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
-                window.sendEvent(event)
-            }
+            try await click(window, at: NSPoint(x: x, y: model.panelSize.height - 128))
             try await waitUntil { board.string(forType: .string) == expected }
             XCTAssertFalse(model.isError)
         }
