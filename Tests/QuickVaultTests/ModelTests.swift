@@ -11,7 +11,7 @@ import QuickVaultCore
     func cancel() {}
 }
 
-private actor DemoProvider: PasswordProvider {
+private actor DemoProvider: PasswordProvider, SessionCachingProvider {
     nonisolated let descriptor: ProviderDescriptor
     nonisolated let isInstalled: Bool
     nonisolated let demoAccount: ProviderAccount
@@ -38,6 +38,15 @@ private actor DemoProvider: PasswordProvider {
         alternateAccount = ProviderAccount(providerID: descriptor.id, accountID: "other", label: "other@example.invalid")
     }
     func setAccounts(_ accounts: [ProviderAccount]) { accountList = accounts }
+    func sessionItems(account: ProviderAccount, cache: SessionCache) async throws -> [VaultItem] {
+        let rows = try await items(account: account)
+        for item in rows {
+            cache.store("fixture", field: .password, item: item)
+            cache.store(item.vaultID == "work" ? "" : "alex", field: .username, item: item)
+            cache.store(item.vaultID == "work" ? "alex@example.com" : "", field: .email, item: item)
+        }
+        return rows
+    }
     func accounts() async throws -> [ProviderAccount] {
         identityChecks += 1
         return accountList ?? [alternateAccount ?? demoAccount]
@@ -643,6 +652,41 @@ private actor DemoProvider: PasswordProvider {
         let last = await provider.reads
         XCTAssertEqual(last.map(\.0), [.username, .password, .username])
         XCTAssertTrue(last.allSatisfy { $0.1 == target })
+    }
+
+    func testCachedRowClickForEmailOnlyLogin() async throws {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        var options = VaultOptions()
+        options.instantCopies = true
+        model.configure(options)
+        model.unlock()
+        try await waitUntil { !model.filtered.isEmpty }
+        defer { model.lock() }
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: model.panelSize),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.contentViewController = NSHostingController(rootView: QuickVaultView(model: model))
+        window.alphaValue = 0
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        for (x, expected) in [(105.0, "alex@example.com"), (313.0, "fixture")] {
+            try await Task.sleep(for: .milliseconds(160))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type,
+                    location: NSPoint(x: x, y: model.panelSize.height - 128), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+            }
+            try await waitUntil { board.string(forType: .string) == expected }
+            XCTAssertFalse(model.isError)
+        }
+        let reads = await provider.reads
+        XCTAssertTrue(reads.isEmpty)
     }
 
     func testKeyboardSelectionDetailsAndCopyStayOnSameLogin() async throws {

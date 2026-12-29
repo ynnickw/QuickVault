@@ -3,19 +3,19 @@ import SwiftUI
 import QuickVaultCore
 
 extension View {
-    func controlGlass(interactive: Bool = false) -> some View {
+    func controlGlass() -> some View {
         background {
             Capsule(style: .circular).fill(.primary.opacity(0.055))
-                .capsuleMaterial(interactive: interactive)
+                .capsuleMaterial()
                 .overlay(Capsule(style: .circular).strokeBorder(.primary.opacity(0.09)))
                 .allowsHitTesting(false)
         }
     }
 
-    @ViewBuilder private func capsuleMaterial(interactive: Bool) -> some View {
+    @ViewBuilder private func capsuleMaterial() -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            glassEffect(interactive ? .regular.interactive() : .regular, in: Capsule(style: .circular))
+            glassEffect(.regular, in: Capsule(style: .circular))
         } else {
             background(.thinMaterial, in: Capsule())
         }
@@ -27,11 +27,13 @@ extension View {
 
 struct LoginRow: View {
     let item: VaultItem
+    let fields: [CredentialField]
     let icon: NSImage?
     let selected: Bool
     let showProjectName: Bool
     let operation: VaultModel.Operation?
     let status: String?
+    let failedField: CredentialField?
     let select: () -> Void
     let copyText: () -> Void
     let copy: (CredentialField) -> Void
@@ -39,6 +41,9 @@ struct LoginRow: View {
 
     @State private var hovering = false
     @State private var hoveringText = false
+    @State private var hoveredAction: CredentialField?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         let label = LoginLabel(item)
@@ -47,17 +52,41 @@ struct LoginRow: View {
             header(label)
             if selected {
                 HStack(spacing: 7) {
-                    if item.fields.contains(.username) { action(.username) }
-                    if item.fields.contains(.password) { action(.password) }
-                    if item.fields.contains(.email) { action(.email) }
+                    if fields.contains(.username) { action(.username) }
+                    if fields.contains(.email) && !fields.contains(.username) { action(.email) }
+                    if fields.contains(.password) { action(.password) }
+                    if fields.contains(.email) && fields.contains(.username) { action(.email) }
+                    if fields.isEmpty {
+                        Text("No saved login fields").font(.callout).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                    }
                 }
                 .padding(.horizontal, 9).padding(.bottom, 10).padding(.top, 2)
             }
         }
-        .background(.primary.opacity(selected ? 0.07 : 0), in: shape)
-        .overlay(shape.strokeBorder(.primary.opacity(selected ? 0.09 : 0)).allowsHitTesting(false))
+        .background {
+            if selected {
+                shape.fill(.primary.opacity(hovering ? 0.085 : 0.055))
+            } else if hovering {
+                hoverSurface(shape).allowsHitTesting(false).transition(.opacity)
+            }
+        }
         .contentShape(shape)
-        .onHover { hovering = $0 }
+        .onHover { entered in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) { hovering = entered }
+        }
+    }
+
+    @ViewBuilder private func hoverSurface(_ shape: RoundedRectangle) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), !reduceTransparency {
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            shape.fill(.primary.opacity(0.08))
+        }
+        #else
+        shape.fill(.primary.opacity(0.08))
+        #endif
     }
 
     private func header(_ label: LoginLabel) -> some View {
@@ -132,7 +161,8 @@ struct LoginRow: View {
     private func action(_ field: CredentialField) -> some View {
         let waiting = operation == .copying(field)
         let done = status == "\(field.title) copied"
-        let compact = field == .email && item.fields.count > 1
+        let failure = failedField == field ? status : nil
+        let compact = field == .email && fields.count == 3
         let title = "Copy \(field.rawValue)"
         return Button {
             if waiting { cancel() } else { copy(field) }
@@ -141,32 +171,48 @@ struct LoginRow: View {
                 if waiting {
                     ProgressView().controlSize(.mini)
                 } else {
-                    Image(systemName: done ? "checkmark" : field.symbol)
+                    Image(systemName: failure != nil ? "arrow.clockwise" : done ? "checkmark" : field.symbol)
                         .font(.system(size: 12, weight: .medium))
                 }
                 if !compact {
-                    Text(waiting ? "Copying…" : done ? "Copied" : title).font(.system(size: 12, weight: .medium))
+                    Text(failure ?? (waiting ? "Copying…" : done ? "Copied" : title)).font(.system(size: 12, weight: .medium))
                     if waiting {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    } else if !done {
+                    } else if !done && failure == nil {
                         Text(field.shortcut).font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
             }
             .lineLimit(1)
-            .frame(minWidth: compact ? 36 : 0, maxWidth: compact ? 36 : .infinity, minHeight: 32)
+            .frame(maxWidth: compact ? 16 : .infinity, minHeight: 22)
             .contentShape(Capsule())
+            .foregroundStyle(Color(nsColor: .labelColor))
         }
-        .buttonStyle(CopyButtonStyle())
-        .help(waiting ? "Cancel (Esc)" : title + " (" + field.shortcut + ")")
+        .copyControl()
+        .background(.primary.opacity(hoveredAction == field ? 0.13 : 0.055), in: Capsule())
+        .onHover { entered in
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.16)) {
+                if entered { hoveredAction = field }
+                else if hoveredAction == field { hoveredAction = nil }
+            }
+        }
+        .help(failure ?? (waiting ? "Cancel (Esc)" : title + " (" + field.shortcut + ")"))
         .accessibilityLabel(waiting ? "Cancel copying \(field.rawValue)" : title)
+        .accessibilityValue(failure ?? (done ? "Copied" : ""))
     }
 }
 
-private struct CopyButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(.primary.opacity(configuration.isPressed ? 0.11 : 0), in: Capsule())
-            .controlGlass(interactive: true)
+private extension View {
+    @ViewBuilder func copyControl() -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            buttonStyle(.glass(.regular.interactive())).buttonBorderShape(.capsule)
+                .controlSize(.large).frame(height: 32)
+        } else {
+            buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).frame(height: 32)
+        }
+        #else
+        buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).frame(height: 32)
+        #endif
     }
 }

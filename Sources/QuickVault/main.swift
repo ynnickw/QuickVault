@@ -57,6 +57,11 @@ import QuickVaultUI
                 Task { @MainActor in self?.closeAndLock() }
             })
         }
+        observers.append(DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.closeAndLock() }
+        })
         if CommandLine.arguments.contains("--settings") {
             DispatchQueue.main.async { [weak self] in self?.openSettings() }
         } else if CommandLine.arguments.contains("--show") {

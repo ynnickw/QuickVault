@@ -58,14 +58,16 @@ On first launch, choose a manager in **Settings → Providers**. Copy the instal
 | <img src="Resources/Providers/protonpass.png" width="17" alt=""> Proton Pass | Install the [official CLI](https://protonpass.github.io/pass-cli/get-started/installation/) and run `pass-cli login`. Unlock the CLI in Terminal if your session requires it. The desktop app is optional. | Search active logins by title or vault. Copy password, username, or email when populated. |
 | <img src="Resources/Providers/onepassword.png" width="17" alt=""> 1Password | Install the [official CLI](https://developer.1password.com/docs/cli/get-started/). Sign in to 1Password for Mac, enable [desktop app integration](https://developer.1password.com/docs/cli/app-integration/), and select an account if prompted. | Search Login and Password items by title, vault, or website domain. Copy the password or a login's username. |
 
-Your provider handles its own prompts. QuickVault checks the CLI signature and requests individual values only when you choose to copy them. The first request for a saved field can take a few seconds. The selected button shows progress. Click it again or press **Esc** to cancel.
+Your provider handles its own prompts. QuickVault checks the CLI signature. By default it fetches individual fields when you copy them. A request can take a few seconds. Click the button again or press **Esc** to cancel.
+
+For instant copies in the 2.4 development build, enable **Settings → Security → Cache login fields while unlocked**. For a verified Proton Pass session without a CLI lock, this reads all active logins at unlock and keeps passwords, usernames and emails encrypted in memory until QuickVault locks. Proton Business can record these as reads. The first load can take several seconds. Press **⌘R** to refresh changed passwords. While the cache is loading or unavailable, buttons can still request individual fields.
 
 ## Projects and copy actions
 
-In the 2.3 development build, click a row or use the arrow keys to reveal its copy buttons. Click the expanded row for details.
+In the development build, click a row or use the arrow keys to reveal its copy buttons. Click the expanded row for details.
 
 - **Click the displayed handle or address** to copy the exact text instantly. It comes from the title and can differ from a saved field.
-- **Copy username** (⌘U) and **Copy password** (Return) use the saved fields. Use the envelope (⌘E) for a saved email where available.
+- **Copy username** (⌘U) and **Copy password** (Return) use the saved fields. Use the envelope (⌘E) for a saved email. When a cached login has an email and no username, the first button says **Copy email**.
 - Repeating the same copy in a verified Proton session can reuse the unchanged, unexpired clipboard. Refresh with **⌘R** to request an updated value.
 
 Use **All projects** to filter by vault or favorites. Right-click a row to assign a local icon to all vaults of the same name. By default the panel closes on a successful copy. In the 2.2 release, click a service to copy the password or use the footer for the username.

@@ -14,7 +14,7 @@ import AppKit
 
     var changeCount: Int { board.changeCount }
 
-    /// The pasteboard itself holds the value. Never read it back or keep a second copy.
+    /// Renew ownership without reading back the value or making a second copy.
     func renewIfOwned(changeCount: Int) -> Bool {
         let now = Date()
         guard let expiryDate, now < expiryDate, ownedChangeCount == changeCount,

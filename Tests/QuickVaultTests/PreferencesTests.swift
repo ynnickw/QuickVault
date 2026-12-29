@@ -10,6 +10,7 @@ import XCTest
         defer { defaults.removePersistentDomain(forName: suite) }
         let preferences = VaultPreferences(defaults: defaults)
         XCTAssertFalse(preferences.options.showInDock)
+        XCTAssertFalse(preferences.options.instantCopies)
         XCTAssertEqual(preferences.options.appearance, .system)
         var applied: VaultOptions?
         preferences.onChange = { applied = $0 }
@@ -19,6 +20,9 @@ import XCTest
         preferences.options.rememberSearch = false
         preferences.options.lockAfter = 60
         preferences.options.clearAfter = 15
+        XCTAssertFalse(VaultPreferences(defaults: defaults).options.instantCopies)
+        preferences.options.instantCopies = true
+        XCTAssertTrue(VaultPreferences(defaults: defaults).options.instantCopies)
         XCTAssertEqual(applied, preferences.options)
         XCTAssertEqual(VaultPreferences(defaults: defaults).options, applied)
         preferences.options.lockAfter = -1

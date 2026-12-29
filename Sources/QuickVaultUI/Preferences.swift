@@ -21,6 +21,12 @@ public struct VaultOptions: Equatable, Codable {
     public var rememberSearch = true
     public var closeAfterCopy = true
     public var fastResume = true
+    // Optional on disk so upgrading preserves existing timers and preferences.
+    private var cacheLogins: Bool?
+    public var instantCopies: Bool {
+        get { cacheLogins ?? false }
+        set { cacheLogins = newValue ? true : nil }
+    }
     public var lockAfter = 300
     public var clearAfter = 30
     public init() {}

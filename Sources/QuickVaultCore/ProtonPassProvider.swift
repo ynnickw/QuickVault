@@ -26,7 +26,7 @@ struct SessionRevision: Hashable, Sendable {
 
 /// Read-only access to the user's existing Proton Pass CLI session. The desktop
 /// application is not required; sign-in and any CLI session lock remain with Proton.
-public struct ProtonPassProvider: PasswordProvider {
+public struct ProtonPassProvider: PasswordProvider, SessionCachingProvider {
     public static let id = "protonpass"
     public static let signatureRequirement = #"anchor apple generic and identifier "pass_cli" and certificate leaf[subject.OU] = "2SB5Z68H26""#
     public let descriptor = ProviderDescriptor(
@@ -73,8 +73,37 @@ public struct ProtonPassProvider: PasswordProvider {
         let item_type: String
         let flags: [String]?
         // Never decode item contents, URLs, notes or fields from a catalogue.
+        func item(in vault: VaultDTO, account: ProviderAccount, seen: inout Set<String>) -> VaultItem? {
+            guard ProtonPassProvider.validID(id), share_id == vault.share_id, vault_id == vault.vault_id,
+                  state.lowercased() == "active", item_type.lowercased() == "login",
+                  seen.insert(id).inserted else { return nil }
+            return VaultItem(account: account, vaultID: vault.share_id, vaultName: vault.name,
+                             itemID: id, title: title,
+                             favorite: (flags ?? []).contains { $0.lowercased() == "pinned" },
+                             fields: [.password, .username, .email])
+        }
     }
     private struct ItemsDTO: Decodable { let items: [ItemDTO] }
+
+    // The CLI returns full records in this mode. Decode only the fields we copy.
+    private struct SessionDTO: Decodable {
+        struct Login: Decodable { let username, email, password: String }
+        struct Content: Decodable {
+            let login: Login
+            enum CodingKeys: String, CodingKey { case login = "Login" }
+        }
+        struct Payload: Decodable { let title: String; let content: Content }
+        struct Item: Decodable {
+            let id, share_id, vault_id, state: String
+            let flags: [String]?
+            let content: Payload
+            var summary: ItemDTO {
+                ItemDTO(id: id, share_id: share_id, vault_id: vault_id, title: content.title,
+                        state: state, item_type: "login", flags: flags)
+            }
+        }
+        let items: [Item]
+    }
 
     private static func validID(_ value: String) -> Bool {
         guard !value.isEmpty, value.utf8.count <= 256 else { return false }
@@ -99,11 +128,13 @@ public struct ProtonPassProvider: PasswordProvider {
         return account
     }
 
-    private func verifyAccount(_ account: ProviderAccount) async throws {
+    private func verifyAccount(_ account: ProviderAccount, requireSameSession: Bool = false) async throws {
         guard account.providerID == descriptor.id, !account.accountID.isEmpty else {
             throw ProviderError.invalidIdentifier
         }
-        guard try await currentAccount().accountID == account.accountID else {
+        let current = try await currentAccount()
+        guard current.accountID == account.accountID,
+              !requireSameSession || (current.sessionRevision != nil && current.sessionRevision == account.sessionRevision) else {
             throw ProviderError.accountChanged
         }
     }
@@ -119,6 +150,15 @@ public struct ProtonPassProvider: PasswordProvider {
     }
 
     public func initialItems(account: ProviderAccount) async throws -> [VaultItem] {
+        try await load(account: account, cache: nil)
+    }
+
+    package func sessionItems(account: ProviderAccount, cache: SessionCache) async throws -> [VaultItem] {
+        guard canReuseClipboard(for: account) else { throw ProviderError.accountChanged }
+        return try await load(account: account, cache: cache)
+    }
+
+    private func load(account: ProviderAccount, cache: SessionCache?) async throws -> [VaultItem] {
         // The initial discovery already made a signed info request. Always recheck before delivery.
         guard account.providerID == descriptor.id, !account.accountID.isEmpty else {
             throw ProviderError.invalidIdentifier
@@ -136,40 +176,60 @@ public struct ProtonPassProvider: PasswordProvider {
             var pending = vaults.makeIterator()
             for _ in 0..<min(4, vaults.count) {
                 guard let vault = pending.next() else { break }
-                group.addTask { try await list(vault: vault, account: account) }
+                group.addTask { try await list(vault: vault, account: account, cache: cache) }
             }
             var result: [VaultItem] = []
             for try await entries in group {
                 result.append(contentsOf: entries)
                 try Task.checkCancellation()
                 if let vault = pending.next() {
-                    group.addTask { try await list(vault: vault, account: account) }
+                    group.addTask { try await list(vault: vault, account: account, cache: cache) }
                 }
             }
             return result
         }
-        try await verifyAccount(account)
+        try await verifyAccount(account, requireSameSession: cache != nil)
         return items
     }
 
-    private func list(vault: VaultDTO, account: ProviderAccount) async throws -> [VaultItem] {
-        let data = try await runner.run([
+    private func list(vault: VaultDTO, account: ProviderAccount, cache: SessionCache?) async throws -> [VaultItem] {
+        let arguments = [
             "item", "list", "--share-id=\(vault.share_id)", "--filter-type", "login",
             "--filter-state", "active", "--output", "json"
-        ], maximumBytes: 16_777_216)
+        ]
+        if let cache {
+            guard canReuseClipboard(for: account) else { throw ProviderError.accountChanged }
+            do {
+                var data = try await runner.run(arguments + ["--show-secrets"], maximumBytes: 16_777_216)
+                defer { data.resetBytes(in: data.indices) }
+                try Task.checkCancellation()
+                guard canReuseClipboard(for: account) else { throw ProviderError.accountChanged }
+                if let entries = try? JSONDecoder().decode(SessionDTO.self, from: data) {
+                    var seen = Set<String>()
+                    var items = [VaultItem]()
+                    for entry in entries.items {
+                        try Task.checkCancellation()
+                        guard let item = entry.summary.item(in: vault, account: account, seen: &seen) else { continue }
+                        let login = entry.content.content.login
+                        cache.store(login.password, field: .password, item: item)
+                        cache.store(login.username, field: .username, item: item)
+                        cache.store(login.email, field: .email, item: item)
+                        items.append(item)
+                    }
+                    return items
+                }
+            } catch ProviderError.commandFailed, ProviderError.outputTooLarge {
+                // Restricted shares and older clients may only allow summaries.
+            }
+            try Task.checkCancellation()
+            guard canReuseClipboard(for: account) else { throw ProviderError.accountChanged }
+        }
+        let data = try await runner.run(arguments, maximumBytes: 16_777_216)
         guard let entries = try? JSONDecoder().decode(ItemsDTO.self, from: data) else {
             throw ProviderError.invalidResponse
         }
         var seen = Set<String>()
-        return entries.items.compactMap { entry in
-            guard Self.validID(entry.id), entry.share_id == vault.share_id,
-                  entry.vault_id == vault.vault_id, entry.state.lowercased() == "active",
-                  entry.item_type.lowercased() == "login", seen.insert(entry.id).inserted else { return nil }
-            return VaultItem(account: account, vaultID: vault.share_id, vaultName: vault.name,
-                             itemID: entry.id, title: entry.title,
-                             favorite: (entry.flags ?? []).contains { $0.lowercased() == "pinned" },
-                             fields: [.password, .username, .email])
-        }
+        return entries.items.compactMap { $0.item(in: vault, account: account, seen: &seen) }
     }
 
     public func canReuseClipboard(for account: ProviderAccount) -> Bool {

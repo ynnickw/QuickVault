@@ -107,7 +107,7 @@ public struct QuickVaultSettingsView: View {
 
     public var body: some View {
         Group {
-            if pane == .providers || pane == .general {
+            if pane != .shortcuts {
                 ScrollView { content }.scrollBounceBehavior(.basedOnSize)
             } else {
                 content
@@ -249,16 +249,22 @@ public struct QuickVaultSettingsView: View {
                     interval("Clear clipboard after", symbol: "clipboard", values: VaultOptions.clearIntervals,
                              selection: $preferences.options.clearAfter)
                 }
-                Text("Lock time starts when you unlock. Locking also clears a QuickVault copy if the clipboard hasn’t changed.")
+                Text("Locking also clears your last QuickVault copy if the clipboard is unchanged.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 7) {
-                heading("Login list")
+                heading("Quick access")
                 if model.provider.descriptor.supportsCatalogueResume {
                     settingGroup {
-                        setting("Keep login titles in memory for faster reopening", "bolt", isOn: $preferences.options.fastResume)
+                        if model.supportsInstantCopies {
+                            setting("Cache login fields while unlocked", "bolt", isOn: $preferences.options.instantCopies)
+                            rule
+                        }
+                        setting("Keep login titles for 30 minutes", "list.bullet", isOn: $preferences.options.fastResume)
                     }
-                    Text("After a timeout, unlock again to reuse the list for the same account. The list expires after 30 minutes. Manual lock and sleep clear it immediately.")
+                    Text(model.supportsInstantCopies
+                         ? "Caching loads all active logins into memory until lock. Press ⌘R to refresh changed passwords. Only the login list can survive a timeout."
+                         : "After a timeout, unlock to reuse the list for the same account. Manual lock and sleep clear it.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("QuickVault clears the login list when it locks and reloads it after you unlock.")

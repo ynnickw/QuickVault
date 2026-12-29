@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0 · Unreleased
+
+- Enable **Settings → Security → Cache login fields while unlocked** to copy passwords, usernames and emails locally from an eligible Proton Pass session. Locking discards the encrypted cache. Press **⌘R** after changing a login.
+- Show only populated fields for cached logins, with a full **Copy email** button when there’s no username.
+- Use native interactive Liquid Glass buttons on macOS 26 and later. Show brief copy feedback on the button and keep the panel steady.
+
 ## 2.3.0 · Unreleased
 
 - Click a login to reveal its username and password buttons. Click the expanded row for details. Search and actions use native Liquid Glass on macOS 26 and later.

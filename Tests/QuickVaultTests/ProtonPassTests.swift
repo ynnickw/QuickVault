@@ -184,6 +184,7 @@ final class ProtonPassTests: XCTestCase {
         XCTAssertEqual(accounts.count, 1)
         let items = try await provider.initialItems(account: accounts[0])
         XCTAssertEqual(Set(items.map(\.id)).count, items.count)
+        print("Session eligible for instant copies: \(provider.canReuseClipboard(for: accounts[0]))")
         print("Live Proton metadata: \(items.count) active logins across \(Set(items.map(\.vaultID)).count) non-empty vaults.")
     }
 }

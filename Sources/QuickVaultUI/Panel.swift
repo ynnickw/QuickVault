@@ -97,7 +97,7 @@ public struct QuickVaultView: View {
                 if !showingDetails, let current = active {
                     Button("Login details", action: showCurrentDetails).keyboardShortcut("k")
                     Button("Lock QuickVault") { model.lock() }.keyboardShortcut("l")
-                    ForEach(current.fields, id: \.self) { field in
+                    ForEach(model.fields(for: current), id: \.self) { field in
                         Button("Copy \(field.rawValue)") { copyActive(field) }.copyShortcut(field)
                     }
                 }
@@ -324,16 +324,17 @@ public struct QuickVaultView: View {
             ScrollView {
                 LazyVStack(spacing: 2) {
                     ForEach(model.filtered) { item in
-                        LoginRow(item: item, icon: icons.image(for: item.vaultName),
+                        LoginRow(item: item, fields: model.fields(for: item), icon: icons.image(for: item.vaultName),
                                  selected: active == item, showProjectName: model.vaultID == nil,
                                  operation: model.operation, status: model.selected == item && !model.isError ? model.status : nil,
+                                 failedField: model.selected == item ? model.failedField : nil,
                                  select: { activate(item) }, copyText: { model.copyDisplayedText(item) },
                                  copy: { model.quickCopy($0, item: item) }, cancel: model.cancelCopy)
                         .contextMenu {
                             if LoginLabel(item).copyableText != nil {
                                 Button("Copy displayed text") { model.copyDisplayedText(item) }
                             }
-                            ForEach(item.fields, id: \.self) { field in
+                            ForEach(model.fields(for: item), id: \.self) { field in
                                 Button("Copy \(field.rawValue)") { model.quickCopy(field, item: item) }
                             }
                             Divider()
@@ -373,6 +374,7 @@ public struct QuickVaultView: View {
 
     private func detail(_ item: VaultItem) -> some View {
         let label = LoginLabel(item)
+        let fields = model.fields(for: item)
         return VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Button(action: backToSearch) {
@@ -412,7 +414,7 @@ public struct QuickVaultView: View {
             .disabled(model.operation != nil)
             Spacer(minLength: 8)
             VStack(spacing: 0) {
-                ForEach(item.fields, id: \.self) { field in
+                ForEach(fields, id: \.self) { field in
                     Button { model.quickCopy(field, item: item) } label: {
                         HStack(spacing: 10) {
                             Image(systemName: field.symbol).frame(width: 20).foregroundStyle(.secondary)
@@ -422,7 +424,7 @@ public struct QuickVaultView: View {
                         }
                         .padding(.horizontal, 13).frame(height: 43).contentShape(Rectangle())
                     }.buttonStyle(ActionStyle()).copyShortcut(field)
-                    if field != item.fields.last { Divider().padding(.leading, 43) }
+                    if field != fields.last { Divider().padding(.leading, 43) }
                 }
             }
             .background(.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
@@ -452,7 +454,7 @@ public struct QuickVaultView: View {
                 }
             } else if showingDetails {
                 if let status = model.status {
-                    Label(status, systemImage: "checkmark")
+                    Label(status, systemImage: model.failedField == nil ? "checkmark" : "arrow.clockwise")
                 } else {
                     Label("Clipboard clears after \(model.clipboardDuration)", systemImage: "clock")
                         .foregroundStyle(.secondary)
@@ -471,7 +473,7 @@ public struct QuickVaultView: View {
     }
 
     private func copyActive(_ field: CredentialField) {
-        guard let active else { return }
+        guard let active, model.fields(for: active).contains(field) else { return }
         model.quickCopy(field, item: active)
     }
 

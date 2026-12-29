@@ -67,8 +67,8 @@ public struct VaultItem: Hashable, Identifiable, Sendable {
     }
 }
 
-/// Only metadata crosses the catalogue boundary. Values are retrieved individually
-/// after a local user action. New providers are reviewed, compiled-in adapters.
+/// Only metadata crosses the catalogue boundary. New providers retrieve
+/// individual fields after a local user action.
 public protocol PasswordProvider: Sendable {
     var descriptor: ProviderDescriptor { get }
     var isInstalled: Bool { get }
@@ -122,7 +122,7 @@ public enum ProviderError: LocalizedError, Equatable {
         case .noAccounts: return "No accounts found. Finish connecting in Settings."
         case .invalidResponse: return "The provider returned an unexpected response. Try updating its CLI."
         case .invalidIdentifier: return "This item or account is not available from the selected provider."
-        case .commandFailed: return "Check that you're signed in and approve any pending prompts. Then try again."
+        case .commandFailed: return "Couldn’t connect. Try again."
         case .timedOut: return "The provider did not respond in time. Try again."
         case .outputTooLarge: return "The provider response exceeded the safe size limit."
         case .emptyField: return "That field is empty or unavailable."
