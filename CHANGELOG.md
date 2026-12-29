@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.4.2 · Unreleased
+## 2.4.2 · December 29, 2026
 
 - Copy an email, username or displayed handle, then paste in another app with the same login still open. Click **Copy password** to finish or **×** to dismiss the panel. The clipboard timer limits how long it stays open in the background.
 - Choose **Unlock QuickVault** or press **Return**. The panel shows when your Mac needs confirmation and when QuickVault is opening your vault. Press **Esc** or click **×** to cancel. The animation respects Reduce Motion.
