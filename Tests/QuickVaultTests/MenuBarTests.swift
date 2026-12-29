@@ -5,6 +5,21 @@ import XCTest
 @testable import QuickVaultUI
 
 @MainActor final class MenuBarTests: XCTestCase {
+    func testMenuBarMarkHasTransparentBackgroundAndKeyhole() throws {
+        _ = NSApplication.shared
+        let mark = VaultMark.menuBarIcon
+        XCTAssertTrue(mark.isTemplate)
+        let data = try XCTUnwrap(mark.tiffRepresentation)
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(data: data))
+        func alpha(_ x: Int, _ y: Int) throws -> CGFloat {
+            try XCTUnwrap(bitmap.colorAt(x: x * bitmap.pixelsWide / 18, y: y * bitmap.pixelsHigh / 16)).alphaComponent
+        }
+        XCTAssertLessThan(try alpha(17, 1), 0.05)
+        XCTAssertLessThan(try alpha(0, 15), 0.05)
+        XCTAssertLessThan(try alpha(10, 8), 0.05)
+        XCTAssertGreaterThan(try alpha(5, 8), 0.95)
+    }
+
     // NSHostingView.cacheDisplay omits the active popover's composited glass.
     // Opt in on a desktop. Capture only this test's own window with synthetic logins.
     func testMenuBarPopoverContrast() async throws {
@@ -31,12 +46,13 @@ import XCTest
         let button = try XCTUnwrap(bar.button)
         let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Resources")
+        let auth = TestAuthentication()
+        auth.delay = .milliseconds(650)
         let model = VaultModel(registry: ProviderRegistry([DemoProvider(isProton: true, accountDelay: .milliseconds(800))]),
-                               authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board),
+                               authenticator: auth, clipboard: ExpiringClipboard(board: board),
                                resources: resources)
         defer { model.lock() }
-        button.image = try XCTUnwrap(model.menuBarIcon)
-        XCTAssertFalse(try XCTUnwrap(button.image).isTemplate)
+        button.image = model.menuBarIcon
         XCTAssertLessThanOrEqual(try XCTUnwrap(button.image).size.height, NSStatusBar.system.thickness)
         var options = VaultOptions()
         options.instantCopies = true
@@ -44,7 +60,7 @@ import XCTest
         popover.animates = false
         popover.behavior = .applicationDefined
         popover.contentViewController = NSHostingController(rootView: QuickVaultView(model: model,
-            onResize: { [weak popover] in popover?.contentSize = $0 }))
+            onResize: { [weak popover] in popover?.resizeVaultPanel(to: $0) }))
         func show() {
             model.open()
             popover.contentSize = model.panelSize
@@ -83,6 +99,12 @@ import XCTest
             show()
             try await capture(mode + "-lock")
             model.unlock()
+            try await capture(mode + "-confirm")
+            XCTAssertEqual(model.operation, .authenticating)
+            for _ in 0..<100 {
+                if model.operation != .authenticating { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
             try await capture(mode + "-loading")
             for _ in 0..<100 {
                 if model.operation == nil { break }

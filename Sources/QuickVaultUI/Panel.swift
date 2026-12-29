@@ -2,7 +2,20 @@ import AppKit
 import SwiftUI
 import QuickVaultCore
 
+extension NSPopover {
+    /// Let AppKit expand the panel from its menu bar anchor once. Filtering,
+    /// reopening and locking must still update immediately.
+    @MainActor public func resizeVaultPanel(to size: NSSize) {
+        let wasAnimating = animates
+        animates = isShown && contentSize == VaultModel.unlockPanelSize &&
+            size.width > contentSize.width && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        contentSize = size
+        animates = wasAnimating
+    }
+}
+
 extension VaultModel {
+    static let unlockPanelSize = NSSize(width: 320, height: 134)
     static let fullPanelSize = NSSize(width: 432, height: 438)
 
     var showsUnlockPanel: Bool {
@@ -10,7 +23,7 @@ extension VaultModel {
     }
 
     public var panelSize: NSSize {
-        if showsUnlockPanel { return NSSize(width: 320, height: 134) }
+        if showsUnlockPanel { return Self.unlockPanelSize }
         if account == nil { return NSSize(width: 360, height: accounts.isEmpty ? 172 : 274) }
         // Keep the search field anchored under the menu bar as results narrow.
         let results = filtered.isEmpty ? 130 : 98 + (filtered.count - 1) * 56 + 8
@@ -51,7 +64,7 @@ public struct QuickVaultView: View {
     public var body: some View {
         VStack(spacing: 0) {
             if model.showsUnlockPanel {
-                welcome
+                UnlockPanel(model: model, openSettings: onOpenSettings, menu: menu)
             } else if model.account == nil {
                 accountSelection
             } else {
@@ -66,7 +79,10 @@ public struct QuickVaultView: View {
                 }
             }
         }
-        .frame(width: size.width, height: size.height)
+        // Fit the intermediate AppKit sizes, keeping the search field under
+        // the menu bar instead of centering a cropped full-size list.
+        .frame(minWidth: VaultModel.unlockPanelSize.width, idealWidth: size.width, maxWidth: size.width,
+               minHeight: VaultModel.unlockPanelSize.height, idealHeight: size.height, maxHeight: size.height, alignment: .top)
         // NSPopover supplies the system backdrop, including its material and arrow.
         .background {
             if reduceTransparency { Color(nsColor: .windowBackgroundColor) }
@@ -163,65 +179,6 @@ public struct QuickVaultView: View {
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .foregroundStyle(.secondary)
         .accessibilityLabel("QuickVault menu")
-    }
-
-    private var unlockSubtitle: String {
-        if !model.installed { return "Connect a password manager" }
-        switch model.operation {
-        case .authenticating: return "Confirm on your Mac"
-        case .connecting, .loading: return "Opening vault…"
-        default: return model.status ?? "Touch ID or Mac password"
-        }
-    }
-
-    private var welcome: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 8) {
-                UnlockIcon(icon: model.artwork.appIcon, active: model.operation != nil)
-                    .frame(width: 50, height: 50)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("QuickVault").font(.system(size: 16, weight: .semibold))
-                    Text(unlockSubtitle).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.opacity)
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: unlockSubtitle)
-                }
-                Spacer(minLength: 4)
-                menu
-            }
-            .frame(height: 50).padding(.trailing, 4)
-            if model.operation != nil {
-                Button(action: model.lock) {
-                    unlockLabel("Cancel", shortcut: "escape")
-                }
-                .vaultAction(height: 38)
-                .help("Cancel and lock QuickVault (Esc)")
-            } else {
-                Button {
-                    if model.installed { model.unlock() } else { onOpenSettings() }
-                } label: {
-                    unlockLabel(model.installed ? "Unlock" : "Open Settings",
-                                symbol: model.installed ? "touchid" : "gearshape", shortcut: "return")
-                }
-                .vaultAction(height: 38)
-                .keyboardShortcut(.return, modifiers: [])
-                .help(model.installed ? "Unlock with Touch ID or your Mac password" : "Open connection settings")
-            }
-        }.padding(.horizontal, 16)
-    }
-
-    private func unlockLabel(_ title: String, symbol: String? = nil, shortcut: String) -> some View {
-        HStack(spacing: 7) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 16)).accessibilityHidden(true) }
-            Text(title).font(.system(size: 14, weight: .medium))
-        }
-        .frame(maxWidth: .infinity, minHeight: 26)
-        .overlay(alignment: .trailing) {
-            Image(systemName: shortcut).font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary).accessibilityHidden(true)
-        }
-        .foregroundStyle(Color(nsColor: .labelColor))
-        .contentShape(Capsule())
     }
 
     private var lockButton: some View {

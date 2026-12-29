@@ -6,8 +6,12 @@ import QuickVaultCore
 
 @MainActor final class TestAuthentication: DeviceAuthenticating {
     var result: Bool
+    var delay: Duration = .zero
     init(_ result: Bool = true) { self.result = result }
-    func authenticate() async throws -> Bool { result }
+    func authenticate() async throws -> Bool {
+        if delay > .zero { try await Task.sleep(for: delay) }
+        return result
+    }
     func cancel() {}
 }
 
@@ -638,6 +642,15 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         model.lock()
     }
 
+    private func hostPanel(_ panel: QuickVaultView, size: NSSize) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: panel))
+        // Match the popover, which sets its size after installing the flexible SwiftUI view.
+        window.setContentSize(size)
+        window.alphaValue = 0
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
     // Some AppKit buttons track the mouse until release inside mouseDown.
     // Queue the release first, then deliver it ourselves if SwiftUI didn't consume it.
     private func click(_ window: NSWindow, at point: NSPoint) async throws {
@@ -669,12 +682,8 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         defer { model.lock() }
         let size = model.panelSize
         var settings = false
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: .titled, backing: .buffered, defer: false)
         let panel = QuickVaultView(model: model, onOpenSettings: { settings = true })
-        window.contentViewController = NSHostingController(rootView: panel)
-        window.alphaValue = 0
-        window.makeKeyAndOrderFront(nil)
+        let window = hostPanel(panel, size: size)
         defer { window.orderOut(nil) }
         func key(_ text: String, _ code: UInt16) async throws {
             try await Task.sleep(for: .milliseconds(100))
@@ -697,6 +706,8 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         try await click(window, at: action)
         XCTAssertEqual(model.operation, .connecting)
         try await click(window, at: action)
+        XCTAssertEqual(model.operation, .connecting, "A second click on Unlock must not cancel sign-in")
+        try await click(window, at: NSPoint(x: size.width - 23, y: size.height - 23))
         XCTAssertNil(model.operation)
         XCTAssertFalse(model.unlocked)
         model.switchProvider(missing.descriptor.id)
@@ -715,11 +726,7 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         model.unlock()
         try await waitUntil { !model.filtered.isEmpty }
         defer { model.lock() }
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: model.panelSize),
-                              styleMask: .titled, backing: .buffered, defer: false)
-        window.contentViewController = NSHostingController(rootView: QuickVaultView(model: model))
-        window.alphaValue = 0
-        window.makeKeyAndOrderFront(nil)
+        let window = hostPanel(QuickVaultView(model: model), size: model.panelSize)
         defer { window.orderOut(nil) }
         func click(_ x: CGFloat, _ y: CGFloat) async throws {
             try await self.click(window, at: NSPoint(x: x, y: model.panelSize.height - y))
@@ -760,11 +767,7 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         model.unlock()
         try await waitUntil { !model.filtered.isEmpty }
         defer { model.lock() }
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: model.panelSize),
-                              styleMask: .titled, backing: .buffered, defer: false)
-        window.contentViewController = NSHostingController(rootView: QuickVaultView(model: model))
-        window.alphaValue = 0
-        window.makeKeyAndOrderFront(nil)
+        let window = hostPanel(QuickVaultView(model: model), size: model.panelSize)
         defer { window.orderOut(nil) }
         for (x, expected) in [(105.0, "alex@example.com"), (313.0, "fixture")] {
             try await click(window, at: NSPoint(x: x, y: model.panelSize.height - 128))
@@ -789,11 +792,7 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         var settings = false
         var dismissed = false
         let panel = QuickVaultView(model: model, onDismiss: { dismissed = true }, onOpenSettings: { settings = true })
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: model.panelSize), styleMask: .titled,
-                              backing: .buffered, defer: false)
-        window.contentViewController = NSHostingController(rootView: panel)
-        window.alphaValue = 0
-        window.makeKeyAndOrderFront(nil)
+        let window = hostPanel(panel, size: model.panelSize)
         defer { window.orderOut(nil) }
         func send(_ key: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = [.command]) async throws {
             try await Task.sleep(for: .milliseconds(80))

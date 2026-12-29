@@ -3,7 +3,8 @@
 ## 2.4.2 · Unreleased
 
 - Copy an email, username or displayed handle, then paste in another app with the same login still open. Click **Copy password** to finish or **×** to dismiss the panel. The clipboard timer limits how long it stays open in the background.
-- QuickVault now uses its app icon in the menu bar. During unlock, the keyhole turns into three animated dots. Reduce Motion keeps the icon still.
+- Choose **Unlock QuickVault** or press **Return**. The panel shows when your Mac needs confirmation and when QuickVault is opening your vault. Press **Esc** or click **×** to cancel. The animation respects Reduce Motion.
+- The menu bar uses a monochrome vault mark with a transparent background. Login rows show the project name without extra icons.
 
 ## 2.4.1 · December 29, 2026
 

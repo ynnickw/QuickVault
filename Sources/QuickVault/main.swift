@@ -42,7 +42,7 @@ import QuickVaultUI
         popover.contentViewController = NSHostingController(rootView: QuickVaultView(model: model,
             icons: ProjectIcons(directory: ProjectIcons.localDirectory),
             onDismiss: { [weak self] in self?.dismissPanel() },
-            onResize: { [weak self] size in self?.popover.contentSize = size }
+            onResize: { [weak self] size in self?.popover.resizeVaultPanel(to: size) }
         ) { [weak self] in
             self?.openSettings()
         })
