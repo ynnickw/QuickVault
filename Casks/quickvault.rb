@@ -1,6 +1,6 @@
 cask "quickvault" do
-  version "2.4.0"
-  sha256 "3e4e75571b132378a0bceed71ea6c9ac362e2b57f3df09c8c20272299bd55638"
+  version "2.4.1"
+  sha256 "95a3a1b7d3c31bda5f00ade3a4ae9aeefefcb170707f7734f53d2194fb58e7a5"
 
   url "https://github.com/ynnickw/QuickVault/releases/download/v#{version}/QuickVault-#{version}-macos-universal.zip"
   name "QuickVault"

@@ -5,7 +5,7 @@
   <a href="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml"><img src="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml/badge.svg?branch=main" alt="macOS CI"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-333333" alt="macOS 14 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-333333" alt="MIT license"></a>
-  <p><strong><a href="https://github.com/ynnickw/QuickVault/releases/download/v2.4.0/QuickVault-2.4.0-macos-universal.zip">Download for Mac</a></strong> · <a href="#install-with-homebrew">Homebrew</a> · <a href="#connect-a-provider">Connect</a> · <a href="docs/providers.md">Add a provider</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
+  <p><strong><a href="https://github.com/ynnickw/QuickVault/releases/download/v2.4.1/QuickVault-2.4.1-macos-universal.zip">Download for Mac</a></strong> · <a href="#install-with-homebrew">Homebrew</a> · <a href="#connect-a-provider">Connect</a> · <a href="docs/providers.md">Add a provider</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
   <img src="docs/demo.gif" width="432" alt="Expand a login, copy the displayed handle, then search for GitHub and copy saved fields.">
   <p><sub>Sample logins with the panel set to stay open after copying. <a href="docs/screenshots/search.png">Dark</a> · <a href="docs/screenshots/light.png">Light</a> · <a href="docs/screenshots/detail.png">Details</a> · <a href="docs/screenshots/locked.png">Unlock</a></sub></p>
 </div>
@@ -14,7 +14,7 @@ QuickVault is a read-only companion for Proton Pass and 1Password. Press **⌃�
 
 ## Install
 
-**[Download QuickVault 2.4.0 for Mac](https://github.com/ynnickw/QuickVault/releases/download/v2.4.0/QuickVault-2.4.0-macos-universal.zip)** · [Checksum](https://github.com/ynnickw/QuickVault/releases/download/v2.4.0/QuickVault-2.4.0-macos-universal.zip.sha256) · [Release notes](https://github.com/ynnickw/QuickVault/releases/tag/v2.4.0)
+**[Download QuickVault 2.4.1 for Mac](https://github.com/ynnickw/QuickVault/releases/download/v2.4.1/QuickVault-2.4.1-macos-universal.zip)** · [Checksum](https://github.com/ynnickw/QuickVault/releases/download/v2.4.1/QuickVault-2.4.1-macos-universal.zip.sha256) · [Release notes](https://github.com/ynnickw/QuickVault/releases/tag/v2.4.1)
 
 Requires macOS 14 or later. The universal app runs on Apple silicon and Intel, is signed with Developer ID and is notarized by Apple. No Xcode required.
 
@@ -36,7 +36,7 @@ Quit before updating with `brew upgrade --cask ynnickw/quickvault/quickvault`. I
 <details>
 <summary>Build from source with Xcode 15 or later</summary>
 
-[Download the tagged source](https://github.com/ynnickw/QuickVault/archive/refs/tags/v2.4.0.zip) and open Terminal in the extracted directory. Run
+[Download the tagged source](https://github.com/ynnickw/QuickVault/archive/refs/tags/v2.4.1.zip) and open Terminal in the extracted directory. Run
 
 ```sh
 ./scripts/package.sh
