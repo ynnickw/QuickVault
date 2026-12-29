@@ -18,4 +18,8 @@ Clipboard copies expire after 30 seconds by default. Shortening a timer applies 
 
 ## Reporting
 
-Use [GitHub private vulnerability reporting](https://github.com/ynnickw/QuickVault/security/advisories/new). Include the version, environment, impact and steps to reproduce using synthetic data. Keep credentials, vault dumps, account identifiers and raw CLI output out of the report. For distribution, verify release hashes and prefer source builds until Developer ID signing and notarization are available.
+Use [GitHub private vulnerability reporting](https://github.com/ynnickw/QuickVault/security/advisories/new). Include the version, environment, impact and steps to reproduce using synthetic data. Keep credentials, vault dumps, account identifiers and raw CLI output out of the report.
+
+## Verify a download
+
+Starting with 2.2.0, stable macOS releases carry a Developer ID Application signature and a stapled Apple notarization ticket. Download the ZIP and its matching SHA-256 file from [GitHub Releases](https://github.com/ynnickw/QuickVault/releases/latest). Run `shasum -a 256 -c` with the checksum filename in the download directory. After extraction, check the app with `spctl --assess --type execute --verbose=2 QuickVault.app`. Expect acceptance and `source=Notarized Developer ID`. Stop if a check fails. Locally compiled builds use ad hoc signing by default.

@@ -5,7 +5,7 @@
   <a href="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml"><img src="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml/badge.svg?branch=main" alt="macOS CI"></a>
   <img src="https://img.shields.io/badge/macOS-14%2B-333333" alt="macOS 14 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-333333" alt="MIT license"></a>
-  <p><a href="#install">Install</a> · <a href="#connect-a-provider">Connect</a> · <a href="docs/providers.md">Add a provider</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
+  <p><strong><a href="https://github.com/ynnickw/QuickVault/releases/download/v2.2.0/QuickVault-2.2.0-macos-universal.zip">Download for Mac</a></strong> · <a href="#install-with-homebrew">Homebrew</a> · <a href="#connect-a-provider">Connect</a> · <a href="docs/providers.md">Add a provider</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
   <img src="docs/demo.gif" width="432" alt="Unlock QuickVault, search for GitHub, inspect the Work login and copy the password.">
   <p><sub>Sample logins with the panel set to stay open after copying. <a href="docs/screenshots/search.png">Search</a> · <a href="docs/screenshots/detail.png">Details</a> · <a href="docs/screenshots/locked.png">Unlock</a></sub></p>
 </div>
@@ -14,31 +14,38 @@ QuickVault is a read-only companion for Proton Pass and 1Password. Press **⌃�
 
 ## Install
 
-QuickVault 2.2 is a **source preview** for macOS 14 or later on Apple silicon and Intel. Building requires Xcode 15 or later with the macOS SDK. A Developer ID signed and notarized app download is pending.
+**[Download QuickVault 2.2.0 for Mac](https://github.com/ynnickw/QuickVault/releases/download/v2.2.0/QuickVault-2.2.0-macos-universal.zip)** · [Checksum](https://github.com/ynnickw/QuickVault/releases/download/v2.2.0/QuickVault-2.2.0-macos-universal.zip.sha256) · [Release notes](https://github.com/ynnickw/QuickVault/releases/tag/v2.2.0)
+
+Requires macOS 14 or later. The universal app runs on Apple silicon and Intel, is signed with Developer ID and is notarized by Apple. No Xcode required.
+
+Unzip the download, drag **QuickVault.app** into **Applications**, and open it. Quit any older copy first. Look for the stacked lock in the menu bar. [Verify the download](SECURITY.md#verify-a-download) if you want to check its checksum and signature.
 
 ### Install with Homebrew
 
-Use the project’s own tap. Review the [formula](https://github.com/ynnickw/QuickVault/blob/main/Formula/quickvault.rb) before granting [Homebrew trust](https://docs.brew.sh/Tap-Trust). The formula downloads the pinned release, checks its SHA-256 and builds the app locally. The first build takes a few minutes.
+The [QuickVault cask](https://github.com/ynnickw/QuickVault/blob/main/Casks/quickvault.rb) downloads the signed app from this project’s GitHub release. These commands [trust only this cask](https://docs.brew.sh/Tap-Trust) in the project tap.
 
 ```sh
 brew tap ynnickw/quickvault https://github.com/ynnickw/QuickVault.git
-brew trust --formula ynnickw/quickvault/quickvault
-brew install ynnickw/quickvault/quickvault
-quickvault
+brew trust --cask ynnickw/quickvault/quickvault
+brew install --cask ynnickw/quickvault/quickvault
+open -a QuickVault
 ```
 
-Launch it again with `quickvault`. Quit before running `brew upgrade ynnickw/quickvault/quickvault`. To remove the app, run `brew uninstall ynnickw/quickvault/quickvault`, then `brew untap ynnickw/quickvault`.
+Quit before updating with `brew upgrade --cask ynnickw/quickvault/quickvault`. If you used the earlier source formula, quit QuickVault and run `brew uninstall --formula ynnickw/quickvault/quickvault` before switching to the cask.
 
-### Build from the GitHub ZIP
+<details>
+<summary>Build from source with Xcode 15 or later</summary>
 
-[Download the 2.2 source ZIP](https://github.com/ynnickw/QuickVault/releases/download/v2.2.0-preview.1/QuickVault-2.2.0-source.zip) ([SHA-256](https://github.com/ynnickw/QuickVault/releases/download/v2.2.0-preview.1/QuickVault-2.2.0-source.zip.sha256)) and open Terminal in the extracted folder, or clone this repository. See the [release notes](https://github.com/ynnickw/QuickVault/releases/tag/v2.2.0-preview.1) for checksum verification. Run the following commands.
+[Download the tagged source](https://github.com/ynnickw/QuickVault/archive/refs/tags/v2.2.0.zip) and open Terminal in the extracted directory. Run
 
 ```sh
 ./scripts/package.sh
 open dist
 ```
 
-Double-click the universal ZIP in Finder, move **QuickVault.app** to Applications and launch it. Quit an older copy before replacing it. The build uses a local ad hoc signature. Look for the stacked lock in the menu bar.
+Extract the universal ZIP and move the app to Applications. Local builds use an ad hoc signature. The [source formula](Formula/quickvault.rb) also remains available with `brew install --formula ynnickw/quickvault/quickvault` after granting the formula separate trust.
+
+</details>
 
 ## Connect a provider
 

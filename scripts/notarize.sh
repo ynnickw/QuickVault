@@ -37,12 +37,13 @@ if [[ "$(plutil -extract status raw -o - "$stage/submission.json")" != Accepted 
   exit 1
 fi
 xcrun stapler staple "$app"
-ditto -c -k --keepParent "$app" "$stage/$zip"
+ditto -c -k --norsrc --keepParent "$app" "$stage/$zip"
 ditto -x -k "$stage/$zip" "$stage/unpacked"
 check="$stage/unpacked/QuickVault.app"
 codesign --verify --strict --all-architectures "$check"
 xcrun stapler validate "$check"
 spctl --assess --type execute --verbose=2 "$check"
+syspolicy_check distribution "$check"
 (
   cd "$stage"
   shasum -a 256 "$zip" > "$zip.sha256"

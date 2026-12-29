@@ -1,11 +1,11 @@
 # Changelog
 
-## 2.2.0 · Source preview
+## 2.2.0 · December 29, 2026
 
 - Connect in **Settings → Providers**. Choose a manager by logo, copy installation and sign-in commands, then verify access with your Mac. The panel keeps provider branding out of unlock, search and login details.
 - Run `./scripts/new-provider.swift ExampleVault` to register a contributor starter with a Settings card, placeholder artwork and synthetic tests.
 - Watch a short walkthrough and regenerate native screenshots with `./scripts/demo.sh`.
-- Build a universal app locally. The separate distribution script checks the signing identity, notarizes the app and verifies the final download.
+- Install the [Developer ID signed, Apple-notarized universal app](https://github.com/ynnickw/QuickVault/releases/tag/v2.2.0) directly or via the Homebrew cask. Source builds remain available.
 
 ### Also new since 0.3
 
