@@ -133,11 +133,6 @@ struct LoginRow: View {
                         .foregroundStyle(.secondary).frame(maxWidth: 90, alignment: .trailing)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
-                Image(systemName: selected ? "info.circle" : "chevron.down")
-                    .font(.system(size: selected ? 14 : 10, weight: .medium))
-                    .foregroundStyle(hovering ? .primary : .secondary)
-                    .opacity(selected || hovering ? 1 : 0.45).frame(width: 15)
-                    .allowsHitTesting(false).accessibilityHidden(true)
             }
             .padding(.horizontal, 11)
             .lineLimit(1)
