@@ -1,8 +1,8 @@
 class Quickvault < Formula
   desc "Find logins and copy credentials from the macOS menu bar"
   homepage "https://github.com/ynnickw/QuickVault"
-  url "https://github.com/ynnickw/QuickVault/archive/refs/tags/v2.4.1.tar.gz"
-  sha256 "ee115ac744c40029308c8f36248498974d2a6292892810378a1fadd1ac6f8c6d"
+  url "https://github.com/ynnickw/QuickVault/archive/refs/tags/v2.4.2.tar.gz"
+  sha256 "0a71d1595039fda04f27783421609dcb5890cce36e2434553cc88e00966f5693"
   license "MIT"
 
   depends_on xcode: ["15.0", :build]
