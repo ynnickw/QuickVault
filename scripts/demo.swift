@@ -28,7 +28,7 @@ for (name, caption, delay) in frames {
     NSColor(white: 0.095, alpha: 1).setFill()
     NSBezierPath(rect: NSRect(origin: .zero, size: bitmap.size)).fill()
     let image = NSImage(contentsOf: directory.appendingPathComponent(name + ".png"))!
-    let width: CGFloat = name == "locked" ? 310 : 432
+    let width: CGFloat = name == "locked" ? 320 : 432
     let size = NSSize(width: width, height: width * image.size.height / image.size.width)
     let rect = NSRect(x: 240 - width / 2, y: name == "locked" ? 211 : 490 - size.height,
                       width: size.width, height: size.height)

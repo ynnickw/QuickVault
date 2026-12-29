@@ -16,5 +16,6 @@ Use your fork's URL to push your changes. The [provider guide](docs/providers.md
 - On macOS 14+ with Xcode 15+, open `Package.swift` or run `swift build`. Run `swift test` before submitting a PR. CI also checks the generator in an isolated copy with `./scripts/test-provider-generator.sh`.
 - To test the complete app with resources, run `./scripts/package.sh` and extract the ZIP in `dist`. Quit any other copy before launching.
 - Use `./scripts/demo.sh` to refresh screenshots and the README demo. The test harness renders SwiftUI with fictional logins and a private pasteboard. Review the images before submitting.
+- To check glass button contrast on a Mac desktop, run `QUICKVAULT_POPOVER_TEST="$PWD/dist/popovers" swift test --filter testMenuBarPopoverContrast`. Leave the test popover active while it captures its own window with sample logins in System, Light and Dark modes.
 - Prefer system frameworks and vendor-supported read-only integrations. Explain changes to permissions, dependencies or the trust boundary in your PR.
 - Keep secrets, real provider responses and personal account details out of logs, fixtures, screenshots and issues. Report vulnerabilities [privately](SECURITY.md#reporting).

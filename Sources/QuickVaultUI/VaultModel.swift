@@ -226,7 +226,7 @@ import QuickVaultCore
             } catch {
                 guard valid(token) else { return }
                 if !unlocked {
-                    status = "Authentication cancelled or unavailable."
+                    status = "Couldn’t unlock. Try again."
                     isError = true
                 } else {
                     forgetCatalogue()

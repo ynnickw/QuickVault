@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1 · Unreleased
+
+- Keep copy buttons legible in the active menu bar panel in light and dark appearances, including after reopening it.
+- Press **Return** to unlock or **Esc** to cancel. The compact unlock panel stays in place while QuickVault connects and loads your logins.
+
 ## 2.4.0 · December 29, 2026
 
 - Click a login to reveal its copy buttons. Click the expanded row for details. Copy a displayed handle or address immediately, or use the named buttons for saved fields.

@@ -74,6 +74,7 @@ import QuickVaultUI
     private func apply(_ options: VaultOptions) {
         model.configure(options)
         NSApp.appearance = options.appearance.appearance
+        popover.appearance = options.appearance.appearance
         let policy: NSApplication.ActivationPolicy = options.showInDock ? .regular : .accessory
         guard NSApp.activationPolicy() != policy else { return }
         let restore = settings?.window?.isKeyWindow == true

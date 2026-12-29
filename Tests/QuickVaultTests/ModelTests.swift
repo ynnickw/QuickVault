@@ -4,14 +4,14 @@ import SwiftUI
 import QuickVaultCore
 @testable import QuickVaultUI
 
-@MainActor private final class TestAuthentication: DeviceAuthenticating {
+@MainActor final class TestAuthentication: DeviceAuthenticating {
     var result: Bool
     init(_ result: Bool = true) { self.result = result }
     func authenticate() async throws -> Bool { result }
     func cancel() {}
 }
 
-private actor DemoProvider: PasswordProvider, SessionCachingProvider {
+actor DemoProvider: PasswordProvider, SessionCachingProvider {
     nonisolated let descriptor: ProviderDescriptor
     nonisolated let isInstalled: Bool
     nonisolated let demoAccount: ProviderAccount
@@ -22,8 +22,10 @@ private actor DemoProvider: PasswordProvider, SessionCachingProvider {
     private var accountList: [ProviderAccount]?
     private let extraItems: Int
     let delay: UInt64
+    let accountDelay: Duration
     init(delay: UInt64 = 0, isProton: Bool = false, extraItems: Int = 0,
-         customDescriptor: ProviderDescriptor? = nil, installed: Bool = true) {
+         customDescriptor: ProviderDescriptor? = nil, installed: Bool = true, accountDelay: Duration = .zero) {
+        self.accountDelay = accountDelay
         self.delay = delay
         self.extraItems = extraItems
         isInstalled = installed
@@ -49,6 +51,7 @@ private actor DemoProvider: PasswordProvider, SessionCachingProvider {
     }
     func accounts() async throws -> [ProviderAccount] {
         identityChecks += 1
+        if accountDelay > .zero { try await Task.sleep(for: accountDelay) }
         return accountList ?? [alternateAccount ?? demoAccount]
     }
     func items(account: ProviderAccount) async throws -> [VaultItem] {
@@ -619,6 +622,54 @@ private actor DemoProvider: PasswordProvider, SessionCachingProvider {
             NSApp.sendEvent(pending)
         }
         try await Task.sleep(for: .milliseconds(90))
+    }
+
+    func testUnlockPanelReturnCancelAndSetup() async throws {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let auth = TestAuthentication(false)
+        let provider = DemoProvider(isProton: true, accountDelay: .seconds(3))
+        let missing = DemoProvider(installed: false)
+        let model = VaultModel(registry: ProviderRegistry([provider, missing]), authenticator: auth,
+                               clipboard: ExpiringClipboard(board: board))
+        defer { model.lock() }
+        let size = model.panelSize
+        var settings = false
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        let panel = QuickVaultView(model: model, onOpenSettings: { settings = true })
+        window.contentViewController = NSHostingController(rootView: panel)
+        window.alphaValue = 0
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        func key(_ text: String, _ code: UInt16) async throws {
+            try await Task.sleep(for: .milliseconds(100))
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code))
+            if !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+        }
+        try await key("\r", 36)
+        try await waitUntil { model.isError }
+        XCTAssertEqual(model.panelSize, size)
+        auth.result = true
+        try await key("\r", 36)
+        try await waitUntil { model.operation == .connecting }
+        XCTAssertEqual(model.panelSize, size)
+        try await key("\u{1b}", 53)
+        try await waitUntil { model.operation == nil }
+        XCTAssertFalse(model.unlocked)
+        let action = NSPoint(x: size.width / 2, y: 35)
+        try await click(window, at: action)
+        XCTAssertEqual(model.operation, .connecting)
+        try await click(window, at: action)
+        XCTAssertNil(model.operation)
+        XCTAssertFalse(model.unlocked)
+        model.switchProvider(missing.descriptor.id)
+        try await key("\r", 36)
+        try await waitUntil { settings }
+        XCTAssertFalse(model.unlocked)
     }
 
     func testRowClicksSelectCopyAndShowDetails() async throws {

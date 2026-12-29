@@ -91,7 +91,7 @@ Right-click the menu bar icon and choose **Settings**, or press **⌘,** with Qu
 | **Return** | Unlock from the locked panel, or copy the selected password from search |
 | **⌘U** / **⌘E** | Copy the username or email when supported |
 | **⌘K** / **⌘F** | Open login details or return to the search field |
-| **Esc** | Cancel a pending copy, go back, clear the search or close the panel |
+| **Esc** | Cancel an unlock or copy, go back, clear the search or close the panel |
 | **⌘R** | Refresh logins after a change in your provider |
 | **⌘L** | Lock and clear the local session |
 | **⌘,** | Open Settings |

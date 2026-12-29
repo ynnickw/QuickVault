@@ -126,7 +126,7 @@ public enum ProviderError: LocalizedError, Equatable {
         case .timedOut: return "The provider did not respond in time. Try again."
         case .outputTooLarge: return "The provider response exceeded the safe size limit."
         case .emptyField: return "That field is empty or unavailable."
-        case .accountChanged: return "The provider session changed. Unlock again to reconnect to the current account."
+        case .accountChanged: return "Session changed. Unlock again."
         }
     }
 }

@@ -188,8 +188,7 @@ struct LoginRow: View {
             .contentShape(Capsule())
             .foregroundStyle(Color(nsColor: .labelColor))
         }
-        .copyControl()
-        .background(.primary.opacity(hoveredAction == field ? 0.13 : 0.055), in: Capsule())
+        .vaultAction(hovered: hoveredAction == field)
         .onHover { entered in
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.16)) {
                 if entered { hoveredAction = field }
@@ -202,17 +201,26 @@ struct LoginRow: View {
     }
 }
 
-private extension View {
-    @ViewBuilder func copyControl() -> some View {
+extension View {
+    // A primary tint becomes a solid white glass fill in a key dark-mode popover.
+    // Keep the native controls neutral even when an ancestor supplies a tint.
+    func vaultAction(height: CGFloat = 32, hovered: Bool = false) -> some View {
+        nativeActionStyle()
+            .tint(nil)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large).frame(height: height)
+            .background(.primary.opacity(hovered ? 0.085 : 0.055), in: Capsule())
+    }
+
+    @ViewBuilder private func nativeActionStyle() -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
-            buttonStyle(.glass(.regular.interactive())).buttonBorderShape(.capsule)
-                .controlSize(.large).frame(height: 32)
+            buttonStyle(.glass(.regular.interactive()))
         } else {
-            buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).frame(height: 32)
+            buttonStyle(.bordered)
         }
         #else
-        buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).frame(height: 32)
+        buttonStyle(.bordered)
         #endif
     }
 }
