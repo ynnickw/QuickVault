@@ -70,7 +70,9 @@ Click a row or use the arrow keys to reveal its copy buttons. Click the expanded
 - **Copy username** (⌘U) and **Copy password** (Return) use the saved fields. Use the envelope (⌘E) for a saved email. When a cached login has an email and no username, the first button says **Copy email**.
 - Repeating the same copy in a verified Proton session can reuse the unchanged, unexpired clipboard. Refresh with **⌘R** to request an updated value.
 
-Use **All projects** to filter by vault or favorites. Right-click a row to assign a local icon to all vaults of the same name. By default the panel closes on a successful copy.
+After copying a username, email or displayed handle, click your login form and paste. QuickVault keeps the same row open so you can click **Copy password** next. Use **×** to dismiss it sooner. If you're working in another app, the panel closes when the clipboard timer expires.
+
+Use **All projects** to filter by vault or favorites. Right-click a row to assign a local icon to all vaults of the same name.
 
 ## Settings
 
@@ -78,7 +80,7 @@ Use **All projects** to filter by vault or favorites. Right-click a row to assig
 
 Right-click the menu bar icon and choose **Settings**, or press **⌘,** with QuickVault open. Changes apply immediately.
 
-- **General** controls appearance, opening at login, Dock visibility and what happens after a copy. QuickVault starts in the menu bar. Turn on **Show in Dock** to also see it in the Dock and app switcher. Turn off **Close panel after copying** to copy several fields in sequence.
+- **General** controls appearance, opening at login, Dock visibility and what happens after a copy. QuickVault starts in the menu bar. Turn on **Show in Dock** to also see it in the Dock and app switcher. Turn off **Close after copying a password** to keep the panel open after a password copy.
 - **Shortcuts** lets you record global shortcuts for showing the panel and locking QuickVault. Use at least two modifiers with a letter, number or Space. Press **Esc** to cancel or **Delete** to clear a binding. If macOS reports a conflict, choose another combination.
 - **Security** sets the session duration (1–15 minutes) and clipboard lifetime (10 seconds–2 minutes). The defaults are 5 minutes and 30 seconds. You can also turn off the Proton Pass login index between sessions.
 

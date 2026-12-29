@@ -68,6 +68,7 @@ import QuickVaultCore
     @Published private(set) var failedField: CredentialField?
     @Published public var query = "" { didSet { updateResults() } }
     @Published public var selected: VaultItem?
+    @Published public private(set) var waitingForPassword = false
     @Published public var vaultID: String? { didSet { updateResults() } }
     @Published public var favoritesOnly = false { didSet { updateResults() } }
     public var onBusyChanged: ((Bool) -> Void)?
@@ -105,6 +106,9 @@ import QuickVaultCore
             ?? registry.providers.first(where: { $0.isInstalled }) ?? registry.providers[0]
         providerID = initial.descriptor.id
         installed = initial.isInstalled
+        clipboard.onClear = { [weak self] in
+            if self?.waitingForPassword == true { self?.waitingForPassword = false }
+        }
     }
 
     public convenience init(registry: ProviderRegistry, preferredProviderID: String? = nil) {
@@ -394,7 +398,7 @@ import QuickVaultCore
         lastCopy = nil
         do {
             try clipboard.copy(text)
-            copied("Text")
+            copied(nil)
         } catch { showError(error) }
     }
 
@@ -408,7 +412,7 @@ import QuickVaultCore
                 if cacheReady, let value = try sessionCache.value(field, for: item) {
                     try clipboard.copy(value)
                     lastCopy = nil
-                    copied(field.title)
+                    copied(field)
                     return
                 }
             } catch {
@@ -418,7 +422,7 @@ import QuickVaultCore
         }
         if let lastCopy, lastCopy.item == item, lastCopy.field == field,
            provider.canReuseClipboard(for: item.account), clipboard.renewIfOwned(changeCount: lastCopy.change) {
-            copied(field.title)
+            copied(field)
             return
         }
         lastCopy = nil
@@ -443,7 +447,7 @@ import QuickVaultCore
                 if cacheReady { sessionCache?.store(value, field: field, item: item) }
                 lastCopy = (item, field, clipboard.changeCount)
                 operation = nil
-                copied(field.title)
+                copied(field)
                 return
             } catch {
                 guard valid(token) else { return }
@@ -461,8 +465,11 @@ import QuickVaultCore
         }
     }
 
-    private func copied(_ label: String) {
-        feedback("\(label) copied")
+    // Displayed text (nil), usernames and emails are usually the first half
+    // of a login. Keep that row available through the switch to the other app.
+    private func copied(_ field: CredentialField?) {
+        waitingForPassword = field != .password
+        feedback("\(field?.title ?? "Text") copied")
         onCopied?()
     }
 
@@ -513,6 +520,7 @@ import QuickVaultCore
 
     public func panelClosed() {
         guard operation == nil else { return }
+        if waitingForPassword { waitingForPassword = false }
         if !isError { dismissMessage() }
     }
 

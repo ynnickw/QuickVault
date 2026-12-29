@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.2 · Unreleased
+
+- Copy an email, username or displayed handle, then paste in another app with the same login still open. Click **Copy password** to finish or **×** to dismiss the panel. The clipboard timer limits how long it stays open in the background.
+- QuickVault now uses its app icon in the menu bar. During unlock, the keyhole turns into three animated dots. Reduce Motion keeps the icon still.
+
 ## 2.4.1 · December 29, 2026
 
 - Keep copy buttons legible in the active menu bar panel in light and dark appearances, including after reopening it.

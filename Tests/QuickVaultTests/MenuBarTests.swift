@@ -29,13 +29,15 @@ import XCTest
             app.setActivationPolicy(policy)
         }
         let button = try XCTUnwrap(bar.button)
-        button.image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: "QuickVault fixture")
         let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Resources")
         let model = VaultModel(registry: ProviderRegistry([DemoProvider(isProton: true, accountDelay: .milliseconds(800))]),
                                authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board),
                                resources: resources)
         defer { model.lock() }
+        button.image = try XCTUnwrap(model.menuBarIcon)
+        XCTAssertFalse(try XCTUnwrap(button.image).isTemplate)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(button.image).size.height, NSStatusBar.system.thickness)
         var options = VaultOptions()
         options.instantCopies = true
         model.configure(options)
@@ -88,8 +90,13 @@ import XCTest
             }
             guard model.filtered.count > 1 else { return XCTFail("Missing fixture logins") }
             try await capture(mode + "-email", row: 0)
+            model.quickCopy(.email, item: model.filtered[0])
+            XCTAssertTrue(model.waitingForPassword)
+            try await capture(mode + "-email-copied", row: 0)
             model.selected = model.filtered[1]
             popover.close()
+            model.panelClosed()
+            XCTAssertFalse(model.waitingForPassword)
             show()
             try await capture(mode + "-reopen", row: 1)
             model.quickCopy(.password, item: model.filtered[1])

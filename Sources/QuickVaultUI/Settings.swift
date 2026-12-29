@@ -163,7 +163,7 @@ public struct QuickVaultSettingsView: View {
                     rule
                     setting("Remember search while unlocked", "magnifyingglass", isOn: $preferences.options.rememberSearch)
                     rule
-                    setting("Close panel after copying", "rectangle.portrait.and.arrow.right", isOn: $preferences.options.closeAfterCopy)
+                    setting("Close after copying a password", "rectangle.portrait.and.arrow.right", isOn: $preferences.options.closeAfterCopy)
                 }
                 if let loginItemMessage {
                     Button(loginItemMessage) { SMAppService.openSystemSettingsLoginItems() }

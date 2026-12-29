@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import QuickVaultCore
 import QuickVaultUI
@@ -12,7 +13,7 @@ import QuickVaultUI
     private let preferences = VaultPreferences(defaults: .standard)
     private let shortcuts = VaultShortcuts(defaults: .standard)
     private var settings: SettingsWindowController?
-    private var copyIndicator: Task<Void, Never>?
+    private var pasteObservation: AnyCancellable?
     private var statusItem: NSStatusItem?
     private var observers: [NSObjectProtocol] = []
     private var keepOpen = false
@@ -32,7 +33,9 @@ import QuickVaultUI
         shortcuts.onBindingsChanged = { [weak self] in self?.updateTooltip() }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
-        statusIcon()
+        item.button?.image = model.menuBarIcon
+        item.button?.setAccessibilityLabel("QuickVault")
+        updateTooltip()
         item.button?.target = self
         item.button?.action = #selector(statusClick)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -49,6 +52,19 @@ import QuickVaultUI
         popover.delegate = self
         model.onBusyChanged = { [weak self] busy in self?.busyChanged(busy) }
         model.onCopied = { [weak self] in self?.finishCopy() }
+        pasteObservation = model.$waitingForPassword.removeDuplicates().dropFirst().sink { [weak self] waiting in
+            guard let self, self.model.operation == nil else { return }
+            self.popover.behavior = waiting ? .applicationDefined : .transient
+            // If the clipboard timer expires during a paste, retire the inactive panel.
+            if !waiting && !NSApp.isActive {
+                // Let the published change settle before panelClosed() can run.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, !NSApp.isActive, !self.model.waitingForPassword,
+                          self.model.operation == nil, self.popover.isShown else { return }
+                    self.popover.close()
+                }
+            }
+        }
         model.onProviderChanged = { id in UserDefaults.standard.set(id, forKey: "selectedProvider") }
         let center = NSWorkspace.shared.notificationCenter
         for event in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
@@ -86,14 +102,6 @@ import QuickVaultUI
                 self?.settings?.window?.makeKeyAndOrderFront(nil)
             }
         }
-    }
-
-    private func statusIcon(copied: Bool = false) {
-        let button = statusItem?.button
-        button?.image = NSImage(systemSymbolName: copied ? "checkmark.circle.fill" : "lock.rectangle.stack",
-                                accessibilityDescription: copied ? "Copied" : "QuickVault")
-        button?.image?.isTemplate = true
-        if copied { button?.toolTip = "Copied" } else { updateTooltip() }
     }
 
     private func updateTooltip() {
@@ -176,7 +184,7 @@ import QuickVaultUI
     @objc private func openSettings() {
         guard model.operation == nil else { return }
         keepOpen = false; restorePending = false
-        popover.performClose(nil)
+        popover.close()
         model.checkInstallation()
         let needsSetup = !model.installed || (model.unlocked && model.accounts.isEmpty)
         if settings == nil {
@@ -202,13 +210,10 @@ import QuickVaultUI
     }
 
     private func finishCopy() {
-        copyIndicator?.cancel()
-        statusIcon(copied: true)
-        copyIndicator = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(1.2)) } catch { return }
-            self?.statusIcon()
-        }
-        if preferences.options.closeAfterCopy { dismissPanel() }
+        // An asynchronous fetch may have queued showPanel(). Don't steal focus
+        // back from the app the user has already switched to for pasting.
+        restorePending = false
+        if !model.waitingForPassword && preferences.options.closeAfterCopy { dismissPanel() }
     }
 
     private func busyChanged(_ busy: Bool) {
@@ -227,12 +232,12 @@ import QuickVaultUI
             guard let self, self.model.operation == nil else { return }
             if self.restorePending { self.showPanel() }
             self.restorePending = false
-            self.popover.behavior = .transient
+            self.popover.behavior = self.model.waitingForPassword ? .applicationDefined : .transient
         }
     }
 
     func popoverShouldClose(_ popover: NSPopover) -> Bool {
-        model.operation == nil && !restorePending
+        model.operation == nil && !restorePending && !model.waitingForPassword
     }
     func popoverDidClose(_ notification: Notification) {
         if model.operation == nil && !restorePending { model.panelClosed() }

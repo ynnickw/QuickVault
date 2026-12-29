@@ -7,6 +7,7 @@ import AppKit
     private var expiryDate: Date?
     private var ownedChangeCount: Int?
     private var expiry: Task<Void, Never>?
+    var onClear: (() -> Void)?
 
     public init(board: NSPasteboard = .general, lifetime: TimeInterval = 30) {
         self.board = board; self.lifetime = lifetime
@@ -70,6 +71,7 @@ import AppKit
         expiryDate = nil
         if let count = ownedChangeCount, board.changeCount == count { board.clearContents() }
         ownedChangeCount = nil
+        onClear?()
     }
 
     private enum ClipboardError: LocalizedError {

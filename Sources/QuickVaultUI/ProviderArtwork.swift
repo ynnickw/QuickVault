@@ -2,6 +2,16 @@ import AppKit
 import SwiftUI
 import QuickVaultCore
 
+extension VaultModel {
+    public var menuBarIcon: NSImage? {
+        guard let image = (artwork.appIcon ?? NSApp.applicationIconImage)?.copy() as? NSImage else { return nil }
+        let side = min(22, NSStatusBar.system.thickness)
+        image.size = NSSize(width: side, height: side)
+        image.isTemplate = false
+        return image
+    }
+}
+
 /// Local app icon and Settings artwork. Never request logos over the network.
 @MainActor final class ProviderArtwork {
     private let directory: URL?

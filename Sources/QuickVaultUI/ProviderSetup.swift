@@ -63,7 +63,7 @@ struct ProviderSetup: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.primary.opacity(0.08)))
             HStack(spacing: 10) {
                 if connecting {
-                    ProgressView().controlSize(.small)
+                    UnlockIcon(icon: model.artwork.appIcon, active: true).frame(width: 28, height: 28)
                     Text(model.operation?.message ?? "Connecting…").font(.callout)
                     Spacer()
                     Button("Cancel") { model.lock() }

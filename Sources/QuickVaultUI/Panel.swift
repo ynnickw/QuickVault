@@ -168,8 +168,8 @@ public struct QuickVaultView: View {
     private var unlockSubtitle: String {
         if !model.installed { return "Connect a password manager" }
         switch model.operation {
-        case .authenticating: return "Confirm on your Mac…"
-        case .connecting, .loading: return "Loading logins…"
+        case .authenticating: return "Confirm on your Mac"
+        case .connecting, .loading: return "Opening vault…"
         default: return model.status ?? "Touch ID or Mac password"
         }
     }
@@ -177,16 +177,14 @@ public struct QuickVaultView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             HStack(spacing: 8) {
-                if let icon = model.artwork.appIcon {
-                    Image(nsImage: icon).resizable().frame(width: 50, height: 50).accessibilityHidden(true)
-                }
+                UnlockIcon(icon: model.artwork.appIcon, active: model.operation != nil)
+                    .frame(width: 50, height: 50)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("QuickVault").font(.system(size: 16, weight: .semibold))
-                    HStack(spacing: 6) {
-                        if model.operation != nil { ProgressView().controlSize(.mini) }
-                        Text(unlockSubtitle).font(.system(size: 12)).foregroundStyle(.secondary)
-                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(unlockSubtitle).font(.system(size: 12)).foregroundStyle(.secondary)
+                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: unlockSubtitle)
                 }
                 Spacer(minLength: 4)
                 menu
@@ -317,6 +315,15 @@ public struct QuickVaultView: View {
                 .controlGlass()
                 projectPicker
                 menu
+                if model.waitingForPassword {
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark.circle.fill").font(.system(size: 14))
+                            .foregroundStyle(.secondary).frame(width: 22, height: 26)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close QuickVault")
+                    .help("Close QuickVault")
+                }
             }
             .padding(.leading, 12).padding(.trailing, 16).frame(height: 56)
             if model.filtered.isEmpty {

@@ -315,14 +315,46 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         model.vaultID = "work"
         model.copyDisplayedText(item)
         XCTAssertEqual(copies, 1)
+        XCTAssertTrue(model.waitingForPassword)
         XCTAssertEqual(model.selected, item)
         XCTAssertEqual(board.string(forType: .string), "alex@example.com")
         model.lock()
+        XCTAssertFalse(model.waitingForPassword)
         model.copyDisplayedText(item)
         XCTAssertEqual(copies, 1)
         XCTAssertNil(board.string(forType: .string))
         let reads = await provider.reads
         XCTAssertTrue(reads.isEmpty)
+    }
+
+    func testWaitingForPasswordEndsOnClipboardExpiryDismissalAndPasswordCopy() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clipboard = ExpiringClipboard(board: board)
+        let model = VaultModel(registry: ProviderRegistry([DemoProvider(isProton: true)]),
+                               authenticator: TestAuthentication(), clipboard: clipboard)
+        defer { model.lock() }
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        let item = try XCTUnwrap(model.filtered.first)
+        model.quickCopy(.username, item: item)
+        try await waitUntil { model.waitingForPassword }
+        clipboard.setLifetime(0.1)
+        try await waitUntil { !model.waitingForPassword }
+        XCTAssertTrue(model.unlocked)
+        XCTAssertNil(board.string(forType: .string))
+        clipboard.setLifetime(30)
+        model.quickCopy(.email, item: item)
+        try await waitUntil { model.waitingForPassword }
+        model.panelClosed()
+        XCTAssertFalse(model.waitingForPassword)
+        model.open()
+        model.quickCopy(.email, item: item)
+        XCTAssertTrue(model.waitingForPassword) // Reused the same unexpired copy.
+        XCTAssertEqual(model.selected, item)
+        model.quickCopy(.password, item: item)
+        try await waitUntil { model.operation == nil }
+        XCTAssertFalse(model.waitingForPassword)
     }
 
     func testExplicitCopySupersedesPendingReadWithoutDuplicateRequests() async throws {
@@ -338,6 +370,7 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         let second = model.filtered[1]
         model.quickCopy(.username, item: first)
         model.quickCopy(.username, item: first)
+        XCTAssertFalse(model.waitingForPassword)
         try await Task.sleep(for: .milliseconds(35))
         model.quickCopy(.password, item: second)
         XCTAssertEqual(model.operation, .copying(.password))
@@ -736,6 +769,7 @@ actor DemoProvider: PasswordProvider, SessionCachingProvider {
         for (x, expected) in [(105.0, "alex@example.com"), (313.0, "fixture")] {
             try await click(window, at: NSPoint(x: x, y: model.panelSize.height - 128))
             try await waitUntil { board.string(forType: .string) == expected }
+            XCTAssertEqual(model.waitingForPassword, x == 105)
             XCTAssertFalse(model.isError)
         }
         let reads = await provider.reads
