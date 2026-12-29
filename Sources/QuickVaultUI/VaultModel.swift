@@ -79,6 +79,7 @@ import QuickVaultCore
     private var options = VaultOptions()
     private var unlockedAt = Date.distantPast
     private var feedbackTask: Task<Void, Never>?
+    private var lastCopy: (item: VaultItem, field: CredentialField, change: Int)?
     public var clipboardDuration: String { VaultOptions.duration(Int(clipboard.lifetime)) }
     private var generation = UUID()
     private var expiresAt = Date.distantPast
@@ -113,7 +114,11 @@ import QuickVaultCore
     }
     private func updateResults() {
         filtered = ItemSearch.matching(items, query: query, vaultID: vaultID, favoritesOnly: favoritesOnly)
-        if let selected, !filtered.contains(selected) { self.selected = nil }
+        if let selected, !filtered.contains(selected) {
+            cancelCopy()
+            self.selected = nil
+            dismissMessage()
+        }
     }
 
     public func checkInstallation() {
@@ -261,6 +266,7 @@ import QuickVaultCore
 
     private func load(_ selectedAccount: ProviderAccount, token: UUID, allowResume: Bool = false) async throws {
         guard valid(token), unlocked, expiresAt > Date() else { return }
+        lastCopy = nil
         if let account, account != selectedAccount {
             selected = nil
             items = []
@@ -306,21 +312,25 @@ import QuickVaultCore
     }
 
     public func quickCopy(_ field: CredentialField, item: VaultItem) {
-        guard operation == nil, unlocked, expiresAt > Date(), filtered.contains(item),
+        guard unlocked, expiresAt > Date(), account == item.account, filtered.contains(item),
               item.fields.contains(field) else { return }
+        if selected == item && operation == .copying(field) { return }
+        cancelCopy()
+        guard operation == nil else { return }
         selected = item
         copy(field, item: item)
     }
 
-    /// Explicitly copy the address already visible in the title. This is separate
-    /// from the provider's Email action, which always requests the live field.
-    public func copyShownEmail(_ item: VaultItem) {
-        guard operation == nil, unlocked, expiresAt > Date(), account == item.account,
-              filtered.contains(item), let address = LoginLabel(item).shownEmail else { return }
+    public func copyDisplayedText(_ item: VaultItem) {
+        guard unlocked, expiresAt > Date(), account == item.account, filtered.contains(item),
+              let text = LoginLabel(item).copyableText else { return }
+        cancelCopy()
+        guard operation == nil else { return }
         selected = item
+        lastCopy = nil
         do {
-            try clipboard.copy(address)
-            copied("Address")
+            try clipboard.copy(text)
+            copied("Text")
         } catch { showError(error) }
     }
 
@@ -328,6 +338,12 @@ import QuickVaultCore
         // Membership and selection checks prevent a stale/foreign item being read.
         guard unlocked, expiresAt > Date(), operation == nil, selected == item,
               account == item.account, items.contains(item), item.fields.contains(field) else { return }
+        if let lastCopy, lastCopy.item == item, lastCopy.field == field,
+           provider.canReuseClipboard(for: item.account), clipboard.renewIfOwned(changeCount: lastCopy.change) {
+            copied(field.title)
+            return
+        }
+        lastCopy = nil
         let token = generation
         let changeCount = clipboard.changeCount
         operation = .copying(field); status = nil; isError = false
@@ -345,10 +361,21 @@ import QuickVaultCore
                     return
                 }
                 try clipboard.copy(value)
+                lastCopy = (item, field, clipboard.changeCount)
                 operation = nil
                 copied(field.title)
                 return
-            } catch { if valid(token) { showError(error) } }
+            } catch {
+                guard valid(token) else { return }
+                if (error as? ProviderError) == .emptyField {
+                    status = field == .username && item.fields.contains(.email)
+                        ? "No saved username. Try the email button instead."
+                        : "No saved \(field.rawValue) for this login."
+                    isError = true
+                } else {
+                    showError(error)
+                }
+            }
             if valid(token) { operation = nil }
         }
     }
@@ -384,6 +411,7 @@ import QuickVaultCore
 
     private func endSession() {
         generation = UUID()
+        lastCopy = nil
         auth.cancel(); task?.cancel(); expiryTask?.cancel(); feedbackTask?.cancel()
         task = nil
         expiryTask = nil

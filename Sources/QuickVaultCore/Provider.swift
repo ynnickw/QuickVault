@@ -77,9 +77,13 @@ public protocol PasswordProvider: Sendable {
     /// Called only for the sole account just returned by accounts(), without an intervening selection.
     func initialItems(account: ProviderAccount) async throws -> [VaultItem]
     func value(_ field: CredentialField, for item: VaultItem) async throws -> String
+    /// Opt in only if the authenticated session can still be verified locally.
+    func canReuseClipboard(for account: ProviderAccount) -> Bool
 }
 
 public extension PasswordProvider {
+    func canReuseClipboard(for account: ProviderAccount) -> Bool { false }
+
     func initialItems(account: ProviderAccount) async throws -> [VaultItem] {
         try await items(account: account)
     }

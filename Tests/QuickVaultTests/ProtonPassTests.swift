@@ -99,6 +99,7 @@ final class ProtonPassTests: XCTestCase {
         let provider = ProtonPassProvider(runner: runner, sessionFile: file)
         let account = try await provider.accounts()[0]
         let item = try await provider.initialItems(account: account)[0]
+        XCTAssertTrue(provider.canReuseClipboard(for: account))
         let first = try await provider.value(.password, for: item)
         let second = try await provider.value(.password, for: item)
         XCTAssertEqual(first, "  sample ")
@@ -115,6 +116,7 @@ final class ProtonPassTests: XCTestCase {
         let account = try await provider.accounts()[0]
         let item = VaultItem(account: account, vaultID: "share_A=", vaultName: "Work", itemID: "item1", title: "Demo")
         try Data("different".utf8).write(to: file, options: .atomic)
+        XCTAssertFalse(provider.canReuseClipboard(for: account))
         do { _ = try await provider.value(.password, for: item); XCTFail("Expected changed account rejection") }
         catch { XCTAssertEqual(error as? ProviderError, .accountChanged) }
         let calls = await runner.calls
@@ -139,6 +141,7 @@ final class ProtonPassTests: XCTestCase {
         let runner = ProtonFixtureRunner([locked, locked, "test", locked])
         let provider = ProtonPassProvider(runner: runner, sessionFile: file)
         let account = try await provider.accounts()[0]
+        XCTAssertFalse(provider.canReuseClipboard(for: account))
         let item = VaultItem(account: account, vaultID: "share_A=", vaultName: "Work", itemID: "item1", title: "Demo")
         _ = try await provider.value(.password, for: item)
         let calls = await runner.calls

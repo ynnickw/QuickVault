@@ -172,13 +172,19 @@ public struct ProtonPassProvider: PasswordProvider {
         }
     }
 
+    public func canReuseClipboard(for account: ProviderAccount) -> Bool {
+        guard account.providerID == descriptor.id, account.canResumeCatalogue,
+              let revision = account.sessionRevision else { return false }
+        return revision == SessionRevision(file: sessionFile)
+    }
+
     public func value(_ field: CredentialField, for item: VaultItem) async throws -> String {
         guard item.account.providerID == descriptor.id, Self.validID(item.vaultID),
               Self.validID(item.itemID), item.fields.contains(field) else { throw ProviderError.invalidIdentifier }
         // Only the signed CLI can read the selected field. Skip redundant network
         // round trips when the verified, unlocked CLI session is still identical.
         let revision = item.account.sessionRevision
-        let sameSession = revision != nil && revision == SessionRevision(file: sessionFile)
+        let sameSession = canReuseClipboard(for: item.account)
         if !sameSession { try await verifyAccount(item.account) }
         try Task.checkCancellation()
         var data = try await runner.run([

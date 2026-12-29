@@ -14,6 +14,17 @@ import AppKit
 
     var changeCount: Int { board.changeCount }
 
+    /// The pasteboard itself holds the value. Never read it back or keep a second copy.
+    func renewIfOwned(changeCount: Int) -> Bool {
+        let now = Date()
+        guard let expiryDate, now < expiryDate, ownedChangeCount == changeCount,
+              board.changeCount == changeCount else { return false }
+        copiedAt = now
+        self.expiryDate = now.addingTimeInterval(lifetime)
+        scheduleExpiry(after: lifetime)
+        return true
+    }
+
     public func copy(_ value: String) throws {
         expiry?.cancel()
         let item = NSPasteboardItem()

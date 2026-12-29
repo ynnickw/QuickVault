@@ -59,7 +59,7 @@ The adapter checks the current account ID before and after loading the catalogue
 
 For an unlocked CLI session without a session lock, account discovery records the identity and timestamps of the default session file if unchanged across the signed info request. A matching revision before and after a field read allows a single CLI call. A change during that call discards the result. Locked sessions, unavailable file metadata and revisions that differ before a read use live account checks on both sides of the request. This optimization depends on the CLI's on-disk session layout. Check this behavior when upgrading the CLI. QuickVault never opens the session file.
 
-Copying an address printed in the title is a separate local text action. The provider's email field is always fetched live when explicitly requested.
+Copying a displayed handle or address is a local text action. The named field buttons request the provider's saved fields. By default, every click fetches the field again. Only adapters that can verify the same live session locally should implement `canReuseClipboard(for:)`. Proton uses the verified session revision to renew an unchanged, unexpired clipboard for an explicit repeat of the same item and field. Refresh, expiry or an intervening clipboard change requires a fresh read.
 
 - [Official CLI installation](https://protonpass.github.io/pass-cli/get-started/installation/)
 - [Official CLI source](https://github.com/protonpass/pass-cli)

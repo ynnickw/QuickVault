@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 · Unreleased
+
+- Click a login to reveal its username and password buttons. Click the expanded row for details. Search and actions use native Liquid Glass on macOS 26 and later.
+- Copy a displayed handle or address immediately. The named buttons still use the provider's saved fields.
+- Repeat an identical copy without another CLI round trip while the verified Proton session and unexpired clipboard stay unchanged.
+- Cancel a slow copy from its button or switch to a different action without a late response replacing your clipboard.
+
 ## 2.2.0 · December 29, 2026
 
 - Connect in **Settings → Providers**. Choose a manager by logo, copy installation and sign-in commands, then verify access with your Mac. The panel keeps provider branding out of unlock, search and login details.

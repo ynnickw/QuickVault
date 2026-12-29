@@ -31,6 +31,9 @@ private actor DemoProvider: PasswordProvider {
         demoAccount = ProviderAccount(providerID: descriptor.id, accountID: "demo", label: "demo@example.invalid",
                                       canResumeCatalogue: isProton)
     }
+    nonisolated func canReuseClipboard(for account: ProviderAccount) -> Bool {
+        account == demoAccount && account.canResumeCatalogue
+    }
     func changeIdentity() {
         alternateAccount = ProviderAccount(providerID: descriptor.id, accountID: "other", label: "other@example.invalid")
     }
@@ -207,8 +210,11 @@ private actor DemoProvider: PasswordProvider {
         XCTAssertEqual(busyTransitions, [true, false], "Panel must stay pinned during both auth and provider loading")
         model.query = "GOOGLE"
         XCTAssertEqual(model.filtered.count, 2)
+        XCTAssertLessThan(model.panelSize.height, VaultModel.fullPanelSize.height)
+        let pairHeight = model.panelSize.height
         model.vaultID = "work"
         XCTAssertEqual(model.filtered.count, 1)
+        XCTAssertLessThan(model.panelSize.height, pairHeight)
         model.selected = items[0]
         model.copy(.password, item: items[0])
         try await waitUntil { model.operation == nil }
@@ -270,6 +276,11 @@ private actor DemoProvider: PasswordProvider {
         XCTAssertEqual(legacy.service, "Console · Entry 2")
         XCTAssertEqual(legacy.shownEmail, "sample@example.com")
         XCTAssertEqual(label("Console · alias · Entry 2 · Work").subtitle, "alias")
+        XCTAssertEqual(label("Console · alias · Entry 2 · Work").copyableText, "alias")
+        XCTAssertNil(label("Work · Console · Account ending in 1234").copyableText)
+        XCTAssertNil(label("Work · Console · https://example.invalid").copyableText)
+        XCTAssertNil(LoginLabel(VaultItem(account: account, vaultID: "work", vaultName: "Work", itemID: "2",
+                                          title: "Example", domains: ["example.com"])).copyableText)
         XCTAssertNil(label("Console · me@example.com (review) · Work").shownEmail)
         XCTAssertNil(label("Console · https://me@example.com · Work").shownEmail)
         XCTAssertNil(label("Console").subtitle)
@@ -287,19 +298,112 @@ private actor DemoProvider: PasswordProvider {
         var copies = 0
         model.onCopied = { copies += 1 }
         model.vaultID = "personal"
-        model.copyShownEmail(item)
+        model.copyDisplayedText(item)
         XCTAssertEqual(copies, 0)
         model.vaultID = "work"
-        model.copyShownEmail(item)
+        model.copyDisplayedText(item)
         XCTAssertEqual(copies, 1)
         XCTAssertEqual(model.selected, item)
         XCTAssertEqual(board.string(forType: .string), "alex@example.com")
         model.lock()
-        model.copyShownEmail(item)
+        model.copyDisplayedText(item)
         XCTAssertEqual(copies, 1)
         XCTAssertNil(board.string(forType: .string))
         let reads = await provider.reads
         XCTAssertTrue(reads.isEmpty)
+    }
+
+    func testExplicitCopySupersedesPendingReadWithoutDuplicateRequests() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(delay: 150_000_000, isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        defer { model.lock() }
+        let first = try XCTUnwrap(model.filtered.first)
+        let second = model.filtered[1]
+        model.quickCopy(.username, item: first)
+        model.quickCopy(.username, item: first)
+        try await Task.sleep(for: .milliseconds(35))
+        model.quickCopy(.password, item: second)
+        XCTAssertEqual(model.operation, .copying(.password))
+        try await Task.sleep(for: .milliseconds(35))
+        let start = ContinuousClock.now
+        model.copyDisplayedText(second)
+        print("Immediate displayed text on private pasteboard: \(start.duration(to: .now))")
+        XCTAssertNil(model.operation)
+        XCTAssertEqual(board.string(forType: .string), "alex")
+        try await Task.sleep(for: .milliseconds(190))
+        XCTAssertEqual(board.string(forType: .string), "alex")
+        let reads = await provider.reads
+        XCTAssertEqual(reads.map(\.0), [.username, .password])
+        XCTAssertEqual(reads.map(\.1), [first, second])
+    }
+
+    func testReuseOnlyUnchangedClipboardForSameLoginAndField() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(delay: 50_000_000, isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        defer { model.lock() }
+        let first = try XCTUnwrap(model.filtered.first)
+        let second = model.filtered[1]
+        var copies = 0
+        model.onCopied = { copies += 1 }
+        model.quickCopy(.password, item: first)
+        try await waitUntil { copies == 1 }
+        let change = board.changeCount
+        model.panelClosed()
+        model.open()
+        let start = ContinuousClock.now
+        model.quickCopy(.password, item: first)
+        print("Same field on unchanged private pasteboard: \(start.duration(to: .now))")
+        XCTAssertEqual(copies, 2)
+        XCTAssertEqual(board.changeCount, change)
+        XCTAssertNil(model.operation)
+        board.clearContents()
+        board.setString("other data", forType: .string)
+        model.quickCopy(.password, item: first)
+        XCTAssertEqual(model.operation, .copying(.password))
+        try await waitUntil { copies == 3 }
+        model.quickCopy(.username, item: first)
+        try await waitUntil { copies == 4 }
+        model.quickCopy(.username, item: second)
+        try await waitUntil { copies == 5 }
+        model.refresh()
+        try await waitUntil { model.operation == nil }
+        model.quickCopy(.username, item: second)
+        try await waitUntil { copies == 6 }
+        let reads = await provider.reads
+        XCTAssertEqual(reads.map(\.0), [.password, .password, .username, .username, .username])
+        XCTAssertEqual(reads.map(\.1), [first, first, first, second, second])
+    }
+
+    func testExpiredClipboardAndUnverifiedSessionsCannotRenew() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clipboard = ExpiringClipboard(board: board, lifetime: 0.05)
+        try clipboard.copy("example")
+        let change = board.changeCount
+        try await Task.sleep(for: .milliseconds(110))
+        XCTAssertFalse(clipboard.renewIfOwned(changeCount: change))
+        let provider = DemoProvider()
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(), clipboard: clipboard)
+        model.unlock()
+        try await waitUntil { model.operation == nil }
+        defer { model.lock() }
+        let first = try XCTUnwrap(model.filtered.first)
+        for _ in 0..<2 {
+            model.quickCopy(.password, item: first)
+            try await waitUntil { model.operation == nil }
+        }
+        let count = await provider.reads.count
+        XCTAssertEqual(count, 2)
     }
 
     func testCancelAndNewerClipboardDataWinOverPendingCopy() async throws {
@@ -489,6 +593,58 @@ private actor DemoProvider: PasswordProvider {
         model.lock()
     }
 
+    func testRowClicksSelectCopyAndShowDetails() async throws {
+        _ = NSApplication.shared
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider(isProton: true)
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        model.unlock()
+        try await waitUntil { !model.filtered.isEmpty }
+        defer { model.lock() }
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: model.panelSize),
+                              styleMask: .titled, backing: .buffered, defer: false)
+        window.contentViewController = NSHostingController(rootView: QuickVaultView(model: model))
+        window.alphaValue = 0
+        window.makeKeyAndOrderFront(nil)
+        defer { window.orderOut(nil) }
+        func click(_ x: CGFloat, _ y: CGFloat) async throws {
+            try await Task.sleep(for: .milliseconds(160))
+            func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: model.panelSize.height - y),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            }
+            let down = try mouse(.leftMouseDown)
+            let up = try mouse(.leftMouseUp)
+            window.sendEvent(down)
+            window.sendEvent(up)
+            try await Task.sleep(for: .milliseconds(90))
+        }
+        let target = model.filtered[1]
+        try await click(220, 183) // Empty space in the second row.
+        XCTAssertEqual(model.selected, target)
+        let initial = await provider.reads
+        XCTAssertTrue(initial.isEmpty)
+        try await click(100, 183) // Newly expanded username action.
+        try await click(268, 183)
+        let reads = await provider.reads
+        XCTAssertEqual(reads.map(\.0), [.username, .password])
+        XCTAssertTrue(reads.allSatisfy { $0.1 == target })
+        try await click(72, 147) // Displayed handle on the selected login.
+        XCTAssertEqual(board.string(forType: .string), "alex")
+        try await click(32, 82) // First row avatar.
+        XCTAssertEqual(model.selected, model.filtered.first)
+        try await click(350, 185) // Project column.
+        XCTAssertEqual(model.selected, target)
+        try await click(112, 128) // Selected title opens details.
+        try await click(125, 312) // Details username action.
+        let last = await provider.reads
+        XCTAssertEqual(last.map(\.0), [.username, .password, .username])
+        XCTAssertTrue(last.allSatisfy { $0.1 == target })
+    }
+
     func testKeyboardSelectionDetailsAndCopyStayOnSameLogin() async throws {
         _ = NSApplication.shared
         let board = NSPasteboard.withUniqueName()
@@ -549,11 +705,12 @@ private actor DemoProvider: PasswordProvider {
         let model = VaultModel(registry: ProviderRegistry([DemoProvider(), DemoProvider(isProton: true)]),
             authenticator: TestAuthentication(), clipboard: ExpiringClipboard(board: board), preferredProviderID: "protonpass",
             resources: resources)
-        func render<Content: View>(_ name: String, content: Content) throws {
-            let view = NSHostingView(rootView: content.environment(\.colorScheme, .dark))
+        func render<Content: View>(_ name: String, content: Content, light: Bool = false) throws {
+            let view = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, light ? .light : .dark))
             view.frame = NSRect(origin: .zero, size: model.panelSize)
             let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-            window.appearance = NSAppearance(named: .darkAqua)
+            window.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
             window.contentView = view
             try capture(name, window: window, view: view)
             window.contentView = nil
@@ -570,17 +727,29 @@ private actor DemoProvider: PasswordProvider {
         model.unlock()
         try await waitUntil { model.operation == nil }
         try render("search", content: QuickVaultView(model: model))
+        try render("light", content: QuickVaultView(model: model), light: true)
         model.selected = model.items[0]
         try render("detail", content: QuickVaultView(model: model, showingDetails: true))
         if ProcessInfo.processInfo.environment["QUICKVAULT_DEMO"] == "1" {
+            model.selected = model.items[1]
+            try render("expanded", content: QuickVaultView(model: model))
+            model.copyDisplayedText(model.items[1])
+            try render("handle", content: QuickVaultView(model: model))
+            model.dismissMessage()
+            model.selected = nil
             for query in ["g", "gi", "git", "github"] {
                 model.query = query
                 try render(query, content: QuickVaultView(model: model))
             }
-            model.quickCopy(.password, item: try XCTUnwrap(model.filtered.first))
+            let login = try XCTUnwrap(model.filtered.first)
+            model.quickCopy(.username, item: login)
+            try render("progress", content: QuickVaultView(model: model))
+            try await waitUntil { model.operation == nil }
+            try render("username", content: QuickVaultView(model: model))
+            model.quickCopy(.password, item: login)
             try await waitUntil { model.operation == nil }
             XCTAssertEqual(model.status, "Password copied")
-            try render("copied", content: QuickVaultView(model: model, showingDetails: true))
+            try render("copied", content: QuickVaultView(model: model))
         }
         model.switchProvider("onepassword")
         model.unlock()

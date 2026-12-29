@@ -6,12 +6,14 @@ import UniformTypeIdentifiers
 let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let frames: [(String, String, Double)] = [
     ("locked", "Unlock with Touch ID or your Mac password", 1.55),
-    ("search", "Search across projects", 1.45),
+    ("search", "Click a row to show its actions", 1.45),
+    ("expanded", "Click the handle to copy the displayed text", 1.5),
+    ("handle", "Ready to paste", 0.9),
     ("g", "Search across projects", 0.24),
     ("gi", "Search across projects", 0.18),
     ("git", "Search across projects", 0.22),
-    ("github", "⌘K   Show login details", 1.2),
-    ("detail", "↩   Copy password", 1.75),
+    ("github", "⌘U   Copy saved username", 1.3),
+    ("username", "↩   Copy password", 1.4),
     ("copied", "⌘V   Paste in your app", 1.75)
 ]
 let gif = CGImageDestinationCreateWithURL(directory.appendingPathComponent("demo.gif") as CFURL,
@@ -26,8 +28,10 @@ for (name, caption, delay) in frames {
     NSColor(white: 0.095, alpha: 1).setFill()
     NSBezierPath(rect: NSRect(origin: .zero, size: bitmap.size)).fill()
     let image = NSImage(contentsOf: directory.appendingPathComponent(name + ".png"))!
-    let size = name == "locked" ? NSSize(width: 310, height: 120) : NSSize(width: 432, height: 438)
-    let rect = NSRect(x: 240 - size.width / 2, y: 271 - size.height / 2, width: size.width, height: size.height)
+    let width: CGFloat = name == "locked" ? 310 : 432
+    let size = NSSize(width: width, height: width * image.size.height / image.size.width)
+    let rect = NSRect(x: 240 - width / 2, y: name == "locked" ? 211 : 490 - size.height,
+                      width: size.width, height: size.height)
     let panel = NSBezierPath(roundedRect: rect, xRadius: 14, yRadius: 14)
     NSGraphicsContext.saveGraphicsState()
     let shadow = NSShadow()

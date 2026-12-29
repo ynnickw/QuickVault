@@ -6,8 +6,8 @@
   <img src="https://img.shields.io/badge/macOS-14%2B-333333" alt="macOS 14 or later">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-333333" alt="MIT license"></a>
   <p><strong><a href="https://github.com/ynnickw/QuickVault/releases/download/v2.2.0/QuickVault-2.2.0-macos-universal.zip">Download for Mac</a></strong> · <a href="#install-with-homebrew">Homebrew</a> · <a href="#connect-a-provider">Connect</a> · <a href="docs/providers.md">Add a provider</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
-  <img src="docs/demo.gif" width="432" alt="Unlock QuickVault, search for GitHub, inspect the Work login and copy the password.">
-  <p><sub>Sample logins with the panel set to stay open after copying. <a href="docs/screenshots/search.png">Search</a> · <a href="docs/screenshots/detail.png">Details</a> · <a href="docs/screenshots/locked.png">Unlock</a></sub></p>
+  <img src="docs/demo.gif" width="432" alt="Expand a login, copy the displayed handle, then search for GitHub and copy saved fields.">
+  <p><sub>Sample logins with the panel set to stay open after copying. <a href="docs/screenshots/search.png">Dark</a> · <a href="docs/screenshots/light.png">Light</a> · <a href="docs/screenshots/detail.png">Details</a> · <a href="docs/screenshots/locked.png">Unlock</a></sub></p>
 </div>
 
 QuickVault is a read-only companion for Proton Pass and 1Password. Press **⌃⇧Space**, unlock with Touch ID or your Mac password, and type a service or project. Press **Return** to copy the selected password, then **⌘V** to paste. Reopening the panel during an unlocked session reuses your search and login list.
@@ -58,11 +58,17 @@ On first launch, choose a manager in **Settings → Providers**. Copy the instal
 | <img src="Resources/Providers/protonpass.png" width="17" alt=""> Proton Pass | Install the [official CLI](https://protonpass.github.io/pass-cli/get-started/installation/) and run `pass-cli login`. Unlock the CLI in Terminal if your session requires it. The desktop app is optional. | Search active logins by title or vault. Copy password, username, or email when populated. |
 | <img src="Resources/Providers/onepassword.png" width="17" alt=""> 1Password | Install the [official CLI](https://developer.1password.com/docs/cli/get-started/). Sign in to 1Password for Mac, enable [desktop app integration](https://developer.1password.com/docs/cli/app-integration/), and select an account if prompted. | Search Login and Password items by title, vault, or website domain. Copy the password or a login's username. |
 
-Your provider handles its own prompts. QuickVault checks the CLI signature and requests individual values only when you choose to copy them. A displayed email comes from the login title and can differ from the saved field. Use **⌘E** or the **Email** button for the live field.
+Your provider handles its own prompts. QuickVault checks the CLI signature and requests individual values only when you choose to copy them. The first request for a saved field can take a few seconds. The selected button shows progress. Click it again or press **Esc** to cancel.
 
 ## Projects and copy actions
 
-Use **All projects** to filter by vault or favorites. Click a service to copy its password, click a displayed address to copy that text, or click a project icon to see details. Right-click a row to assign a local icon to all vaults of the same name. By default, the panel closes after a successful copy.
+In the 2.3 development build, click a row or use the arrow keys to reveal its copy buttons. Click the expanded row for details.
+
+- **Click the displayed handle or address** to copy the exact text instantly. It comes from the title and can differ from a saved field.
+- **Copy username** (⌘U) and **Copy password** (Return) use the saved fields. Use the envelope (⌘E) for a saved email where available.
+- Repeating the same copy in a verified Proton session can reuse the unchanged, unexpired clipboard. Refresh with **⌘R** to request an updated value.
+
+Use **All projects** to filter by vault or favorites. Right-click a row to assign a local icon to all vaults of the same name. By default the panel closes on a successful copy. In the 2.2 release, click a service to copy the password or use the footer for the username.
 
 ## Settings
 
