@@ -60,17 +60,17 @@ On first launch, choose a manager in **Settings → Providers**. Copy the instal
 
 Your provider handles its own prompts. QuickVault checks the CLI signature. By default it fetches individual fields when you copy them. A request can take a few seconds. Click the button again or press **Esc** to cancel.
 
-For instant copies in the 2.4 development build, enable **Settings → Security → Cache login fields while unlocked**. For a verified Proton Pass session without a CLI lock, this reads all active logins at unlock and keeps passwords, usernames and emails encrypted in memory until QuickVault locks. Proton Business can record these as reads. The first load can take several seconds. Press **⌘R** to refresh changed passwords. While the cache is loading or unavailable, buttons can still request individual fields.
+For instant copies in QuickVault 2.4, enable **Settings → Security → Cache login fields while unlocked**. For a verified Proton Pass session without a CLI lock, this reads all active logins at unlock and keeps passwords, usernames and emails encrypted in memory until QuickVault locks. Proton Business can record these as reads. The first load can take several seconds. Press **⌘R** to refresh changed passwords. While the cache is loading or unavailable, buttons can still request individual fields.
 
 ## Projects and copy actions
 
-In the development build, click a row or use the arrow keys to reveal its copy buttons. Click the expanded row for details.
+Click a row or use the arrow keys to reveal its copy buttons. Click the expanded row for details.
 
 - **Click the displayed handle or address** to copy the exact text instantly. It comes from the title and can differ from a saved field.
 - **Copy username** (⌘U) and **Copy password** (Return) use the saved fields. Use the envelope (⌘E) for a saved email. When a cached login has an email and no username, the first button says **Copy email**.
 - Repeating the same copy in a verified Proton session can reuse the unchanged, unexpired clipboard. Refresh with **⌘R** to request an updated value.
 
-Use **All projects** to filter by vault or favorites. Right-click a row to assign a local icon to all vaults of the same name. By default the panel closes on a successful copy. In the 2.2 release, click a service to copy the password or use the footer for the username.
+Use **All projects** to filter by vault or favorites. Right-click a row to assign a local icon to all vaults of the same name. By default the panel closes on a successful copy.
 
 ## Settings
 
