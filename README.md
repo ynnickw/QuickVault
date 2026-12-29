@@ -16,9 +16,22 @@ QuickVault is a read-only companion for Proton Pass and 1Password. Press **⌃�
 
 QuickVault 2.2 is a **source preview** for macOS 14 or later on Apple silicon and Intel. Building requires Xcode 15 or later with the macOS SDK. A Developer ID signed and notarized app download is pending.
 
-### Build from source
+### Install with Homebrew
 
-[Download the source ZIP](https://github.com/ynnickw/QuickVault/archive/refs/heads/main.zip) and open Terminal in the extracted folder, or clone this repository. Run the following commands.
+Use the project’s own tap. Review the [formula](https://github.com/ynnickw/QuickVault/blob/main/Formula/quickvault.rb) before granting [Homebrew trust](https://docs.brew.sh/Tap-Trust). The formula downloads the pinned release, checks its SHA-256 and builds the app locally. The first build takes a few minutes.
+
+```sh
+brew tap ynnickw/quickvault https://github.com/ynnickw/QuickVault.git
+brew trust --formula ynnickw/quickvault/quickvault
+brew install ynnickw/quickvault/quickvault
+quickvault
+```
+
+Launch it again with `quickvault`. Quit before running `brew upgrade ynnickw/quickvault/quickvault`. To remove the app, run `brew uninstall ynnickw/quickvault/quickvault`, then `brew untap ynnickw/quickvault`.
+
+### Build from the GitHub ZIP
+
+[Download the 2.2 source ZIP](https://github.com/ynnickw/QuickVault/releases/download/v2.2.0-preview.1/QuickVault-2.2.0-source.zip) ([SHA-256](https://github.com/ynnickw/QuickVault/releases/download/v2.2.0-preview.1/QuickVault-2.2.0-source.zip.sha256)) and open Terminal in the extracted folder, or clone this repository. See the [release notes](https://github.com/ynnickw/QuickVault/releases/tag/v2.2.0-preview.1) for checksum verification. Run the following commands.
 
 ```sh
 ./scripts/package.sh
