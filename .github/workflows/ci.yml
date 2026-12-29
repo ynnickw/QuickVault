@@ -23,6 +23,8 @@ jobs:
           persist-credentials: false
       - run: swift --version
       - run: swift test
+      - name: Build and test a generated provider in a clean copy
+        run: ./scripts/test-provider-generator.sh
   package:
     runs-on: macos-15
     needs: test
@@ -32,10 +34,3 @@ jobs:
         with:
           persist-credentials: false
       - run: ./scripts/package.sh
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: QuickVault-macos-universal
-          path: |
-            dist/*.zip
-            dist/*.sha256
-          if-no-files-found: error

@@ -19,6 +19,7 @@ private actor DemoProvider: PasswordProvider {
     private(set) var catalogueReads = 0
     private(set) var identityChecks = 0
     private var alternateAccount: ProviderAccount?
+    private var accountList: [ProviderAccount]?
     private let extraItems: Int
     let delay: UInt64
     init(delay: UInt64 = 0, isProton: Bool = false, extraItems: Int = 0,
@@ -33,9 +34,10 @@ private actor DemoProvider: PasswordProvider {
     func changeIdentity() {
         alternateAccount = ProviderAccount(providerID: descriptor.id, accountID: "other", label: "other@example.invalid")
     }
+    func setAccounts(_ accounts: [ProviderAccount]) { accountList = accounts }
     func accounts() async throws -> [ProviderAccount] {
         identityChecks += 1
-        return [alternateAccount ?? demoAccount]
+        return accountList ?? [alternateAccount ?? demoAccount]
     }
     func items(account: ProviderAccount) async throws -> [VaultItem] {
         catalogueReads += 1
@@ -121,6 +123,68 @@ private actor DemoProvider: PasswordProvider {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTFail("Timed out")
+    }
+
+    func testConnectionRequiresInstallationAndMacAuthentication() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        for installed in [false, true] {
+            let provider = DemoProvider(installed: installed)
+            let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(!installed),
+                                   clipboard: ExpiringClipboard(board: board))
+            let connected = await model.connectFromSettings()
+            XCTAssertFalse(connected)
+            XCTAssertFalse(model.connectionReady)
+            XCTAssertFalse(model.unlocked)
+            let checks = await provider.identityChecks
+            XCTAssertEqual(checks, 0)
+        }
+    }
+
+    func testConnectionOpensExistingSessionWithoutRefetchingOrReadingSecrets() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider()
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        XCTAssertFalse(model.connectionReady)
+        for _ in 0..<2 {
+            let connected = await model.connectFromSettings()
+            XCTAssertTrue(connected)
+            model.open()
+            XCTAssertTrue(model.connectionReady)
+            XCTAssertFalse(model.items.isEmpty)
+        }
+        let counts = await (provider.identityChecks, provider.catalogueReads, provider.reads.count)
+        XCTAssertEqual([counts.0, counts.1, counts.2], [1, 1, 0])
+        model.lock()
+        XCTAssertFalse(model.connectionReady)
+    }
+
+    func testConnectionRejectsInvalidAccountsAndWaitsForExplicitChoice() async {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let provider = DemoProvider()
+        let model = VaultModel(registry: ProviderRegistry([provider]), authenticator: TestAuthentication(),
+                               clipboard: ExpiringClipboard(board: board))
+        let first = provider.demoAccount
+        let foreign = ProviderAccount(providerID: "other", accountID: "demo", label: "Foreign")
+        let second = ProviderAccount(providerID: first.providerID, accountID: "work", label: "Work")
+        for invalid in [[], [first, first], [foreign]] {
+            await provider.setAccounts(invalid)
+            let connected = await model.connectFromSettings()
+            XCTAssertFalse(connected)
+            XCTAssertTrue(model.isError)
+            XCTAssertTrue(model.accounts.isEmpty)
+        }
+        await provider.setAccounts([first, second])
+        let connected = await model.connectFromSettings()
+        XCTAssertTrue(connected)
+        XCTAssertNil(model.account)
+        XCTAssertEqual(model.accounts, [first, second])
+        let reads = await provider.catalogueReads
+        XCTAssertEqual(reads, 0)
+        model.lock()
     }
 
     func testUnlockSearchCopyAndLock() async throws {
@@ -508,6 +572,16 @@ private actor DemoProvider: PasswordProvider {
         try render("search", content: QuickVaultView(model: model))
         model.selected = model.items[0]
         try render("detail", content: QuickVaultView(model: model, showingDetails: true))
+        if ProcessInfo.processInfo.environment["QUICKVAULT_DEMO"] == "1" {
+            for query in ["g", "gi", "git", "github"] {
+                model.query = query
+                try render(query, content: QuickVaultView(model: model))
+            }
+            model.quickCopy(.password, item: try XCTUnwrap(model.filtered.first))
+            try await waitUntil { model.operation == nil }
+            XCTAssertEqual(model.status, "Password copied")
+            try render("copied", content: QuickVaultView(model: model, showingDetails: true))
+        }
         model.switchProvider("onepassword")
         model.unlock()
         try await waitUntil { model.operation == nil }

@@ -32,7 +32,8 @@ public struct ProtonPassProvider: PasswordProvider {
     public let descriptor = ProviderDescriptor(
         id: id, name: "Proton Pass",
         setupURL: URL(string: "https://protonpass.github.io/pass-cli/get-started/installation/")!,
-        setupInstructions: "Install the official Proton Pass CLI (pass-cli), then sign in using pass-cli login. If the CLI session is locked, unlock it in your terminal. The Proton Pass desktop app is optional.",
+        setupInstructions: "Run this in Terminal and sign in using your browser. If the CLI is locked, unlock it in Terminal.",
+        installCommand: "brew install protonpass/tap/pass-cli", signInCommand: "pass-cli login",
         appBundleID: "me.proton.pass.electron", supportsCatalogueResume: true
     )
     private let runner: any CommandRunning
@@ -89,7 +90,7 @@ public struct ProtonPassProvider: PasswordProvider {
         let data = try await runner.run(["info", "--output", "json"], maximumBytes: 1_048_576)
         guard let info = try? JSONDecoder().decode(InfoDTO.self, from: data),
               !info.id.isEmpty, info.id.utf8.count <= 256 else { throw ProviderError.invalidResponse }
-        let label = [info.email, info.username].compactMap { $0 }.first(where: { !$0.isEmpty }) ?? "Proton Pass account"
+        let label = [info.email, info.username].compactMap { $0 }.first(where: { !$0.isEmpty }) ?? "Account"
         var account = ProviderAccount(providerID: descriptor.id, accountID: info.id, label: label,
                                       canResumeCatalogue: info.session_has_lock == false)
         if account.canResumeCatalogue, let before, before == SessionRevision(file: sessionFile) {

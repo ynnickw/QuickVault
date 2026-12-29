@@ -32,7 +32,7 @@ import QuickVaultCore
         public var message: String {
             switch self {
             case .authenticating: return "Waiting for macOS authentication…"
-            case .connecting: return "Finding provider accounts…"
+            case .connecting: return "Finding accounts…"
             case .loading: return "Loading logins…"
             case .copying(let field): return "Requesting \(field.rawValue)…"
             }
@@ -162,12 +162,32 @@ import QuickVaultCore
         checkInstallation()
     }
 
+    public var connectionReady: Bool {
+        installed && unlocked && expiresAt > Date() && operation == nil && !isError &&
+            !accounts.isEmpty && (account != nil || accounts.count > 1)
+    }
+
+    /// Use the normal authenticated path. An installed CLI alone does not
+    /// establish access. Multiple accounts still require an explicit choice.
+    public func connectFromSettings() async -> Bool {
+        guard operation == nil else { return false }
+        checkInstallation()
+        guard installed else { return false }
+        if connectionReady { return true }
+        if unlocked && expiresAt <= Date() { lock() }
+        let token = generation
+        if unlocked { refresh() } else { unlock() }
+        await task?.value
+        return valid(token) && connectionReady
+    }
+
     public func unlock() {
         guard operation == nil, !unlocked else { return }
         checkInstallation()
         guard installed else { return }
         let token = generation
         status = nil
+        isError = false
         operation = .authenticating
         task = Task { [self] in
             do {
@@ -178,7 +198,7 @@ import QuickVaultCore
                 scheduleLock()
                 guard valid(token) else { return }
                 operation = .connecting
-                let found = try await provider.accounts()
+                let found = try await discoverAccounts()
                 guard valid(token) else { return }
                 accounts = found
                 if found.count == 1 {
@@ -212,6 +232,15 @@ import QuickVaultCore
         }
     }
 
+    private func discoverAccounts() async throws -> [ProviderAccount] {
+        let current = provider
+        let found = try await current.accounts()
+        guard !found.isEmpty else { throw ProviderError.noAccounts }
+        guard found.allSatisfy({ $0.providerID == current.descriptor.id && !$0.accountID.isEmpty }),
+              Set(found.map(\.accountID)).count == found.count else { throw ProviderError.invalidResponse }
+        return found
+    }
+
     public func refresh() {
         guard unlocked, operation == nil else { return }
         if expiresAt <= Date() { lock(); return }
@@ -220,7 +249,7 @@ import QuickVaultCore
         operation = .connecting
         task = Task {
             do {
-                let found = try await provider.accounts()
+                let found = try await discoverAccounts()
                 guard valid(token) else { return }
                 accounts = found
                 if found.count == 1 { try await load(found[0], token: token) }

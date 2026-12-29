@@ -1,0 +1,49 @@
+import XCTest
+@testable import QuickVaultCore
+
+final class __NAME__ProviderTests: XCTestCase {
+    private actor Fixture: CommandRunning {
+        nonisolated let isInstalled = true
+        private(set) var calls = 0
+        func run(_ arguments: [String], maximumBytes: Int) async throws -> Data {
+            calls += 1
+            switch arguments {
+            case ["accounts", "--json"]:
+                return Data(#"[{"id":"a1","label":"Example"}]"#.utf8)
+            case ["list", "--metadata", "--account=a1"]:
+                return Data(#"[{"id":"42","title":"Example","vaultID":"v1","vaultName":"Work"}]"#.utf8)
+            case ["read", "--account=a1", "--vault=v1", "--item=42", "--field=password", "--json"]:
+                return Data(#"" synthetic ""#.utf8)
+            default: throw ProviderError.invalidIdentifier
+            }
+        }
+    }
+
+    func testMetadataThenExplicitRead() async throws {
+        XCTAssertNotNil(ProviderRegistry.builtIn.provider(id: "__ID__"))
+        let fixture = Fixture()
+        let provider = __NAME__Provider(runner: fixture)
+        let accounts = try await provider.accounts()
+        let items = try await provider.items(account: XCTUnwrap(accounts.first))
+        let item = try XCTUnwrap(items.first)
+        XCTAssertEqual(item.title, "Example")
+        let before = await fixture.calls
+        XCTAssertEqual(before, 2)
+        let value = try await provider.value(.password, for: item)
+        XCTAssertEqual(value, " synthetic ")
+        let after = await fixture.calls
+        XCTAssertEqual(after, 3)
+    }
+
+    func testRejectsForeignAccountsBeforeRunningCommands() async throws {
+        let fixture = Fixture()
+        let provider = __NAME__Provider(runner: fixture)
+        let foreign = ProviderAccount(providerID: "unrelated-provider", accountID: "a1", label: "Example")
+        do {
+            _ = try await provider.items(account: foreign)
+            XCTFail("Unexpected success")
+        } catch ProviderError.invalidIdentifier {}
+        let calls = await fixture.calls
+        XCTAssertEqual(calls, 0)
+    }
+}

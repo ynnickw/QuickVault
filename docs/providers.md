@@ -1,45 +1,42 @@
-# Provider architecture
+# Add a password manager
 
-```text
-NSStatusItem / SwiftUI popover
-          │
-   VaultModel + LocalAuthentication + ExpiringClipboard
-          │
-   PasswordProvider (metadata / individual field)
-          │
-   ProviderRegistry
-          │
-   OnePasswordProvider ── signed official op CLI ── 1Password
-   ProtonPassProvider ── signed official pass-cli ── Proton Pass
+Start with a clone on macOS 14+ with Xcode 15 or later. From the root of your fork, replace `ExampleVault` with a unique Swift type name.
+
+```sh
+./scripts/new-provider.swift ExampleVault
+swift test --filter ExampleVaultProviderTests
 ```
 
-- **QuickVaultCore** contains the provider registry, provider contracts, type-safe metadata, in-memory search, and a cancellable, bounded signed-process runner.
-- **QuickVaultUI** owns device authentication, session state, clipboard lifetime, search and the native panel. It knows nothing about CLI argument layouts.
-- **QuickVault** is the AppKit application entry point. It starts the built-in registry and handles system sleep and panel focus.
+This adds the provider to **Settings → Providers**, draws a local placeholder badge and generates two passing tests. The sample CLI is fictional. Only the test fixture responds to commands. The app will show **Setup required** until you supply a verified integration. Run `./scripts/package.sh`, extract the ZIP in `dist` and open the new app to see it. Quit any other copy first.
 
-## Adding another provider
+## What to edit
 
-1. Implement `PasswordProvider` in `Sources/QuickVaultCore`. Give its descriptor a unique, stable ID. QuickVault saves that ID as the user's selection and uses it to find the logo.
-2. Add the official square PNG as `Resources/Providers/<id>.png` and record its source and trademark terms in `THIRD_PARTY_NOTICES.md`. To use another file name, set `logoResource` to the file stem. The packager copies all provider PNGs and checks them after extraction.
-3. Add the adapter instance to [ProviderRegistry.builtIn](../Sources/QuickVaultCore/Provider.swift). The first installed adapter is the default when there is no saved choice. Settings, setup guides, search and unlock use the registry automatically. Only Settings can change the active manager.
-4. Run `swift test` and `./scripts/package.sh`. Every registered provider needs readable artwork. Use synthetic tests to cover account scoping, metadata-only listing, missing fields, cancellation and authentication errors.
+| File | Your change |
+| --- | --- |
+| `Sources/QuickVaultCore/ExampleVaultProvider.swift` | Supply the descriptor, trusted vendor client and three operations below. |
+| `Tests/QuickVaultTests/ExampleVaultProviderTests.swift` | Replace the sample argument lists and JSON with synthetic responses shaped like your vendor's API. |
+| `Resources/Providers/examplevault.png` | Replace the monogram with permitted artwork. Credit its source and usage terms in [the notices](../THIRD_PARTY_NOTICES.md). |
+| [Provider.swift](../Sources/QuickVaultCore/Provider.swift) | The generator already registered the adapter. Keep the ID stable across releases. |
 
-A minimal descriptor looks like this.
+### Connect in Settings
 
-```swift
-let descriptor = ProviderDescriptor(
-    id: "example",
-    name: "Example",
-    setupURL: URL(string: "https://example.invalid/setup")!,
-    setupInstructions: "Install the official CLI and sign in."
-)
-```
+Set `name`, the vendor's HTTPS `setupURL` and brief `setupInstructions`. An optional `installCommand` and `signInCommand` produce copy buttons. Use only constant public commands. QuickVault never executes them. For desktop sign-in, supply `appBundleID` instead of a sign-in command. Keep `isInstalled` a cheap, local check. Only a user-initiated connection may start authentication.
 
-This example uses `Resources/Providers/example.png`. Set `appBundleID` for a companion Mac app. Without one, the panel links to the setup guide. The UI uses a key symbol if a local image is unavailable.
+Use [1Password](../Sources/QuickVaultCore/OnePasswordProvider.swift) for a complete example of an account-scoped CLI. Inject [SignedCommandRunner](../Sources/QuickVaultCore/CommandRunner.swift) with fixed executable paths and verify the vendor's signing chain, exact identifier and team. Keep stdout bounded, support cancellation, and turn errors into `ProviderError` without raw command output. If the vendor only offers an SDK, describe its trust model in an issue first. Avoid shell commands, runtime plugins, saved tokens and master-password prompts.
 
-Keep installation checks local and inexpensive. Scope each item to its account and request only the field chosen by the user. Never pass search text to a shell, index secrets, load executable plugins or collect a provider master password.
+### Implement three operations
 
-Login list reuse is off for new adapters. Only set `supportsCatalogueResume` if the adapter can verify the live account after a fresh Mac unlock. Individual sessions must also report `canResumeCatalogue` before QuickVault retains a list across a timeout.
+1. **`accounts()`** returns unique, stable IDs for the authenticated account choices. Never assume the first account is correct.
+2. **`items(account:)`** returns login metadata only. Validate vendor IDs before passing them to the client, scope every request to the account and vault, drop duplicate rows and declare only supported fields. Never index notes, passwords or full URLs.
+3. **`value(_:for:)`** fetches a single requested field after a click or shortcut. Check ownership and field support, preserve whitespace and reject empty or malformed responses. If the CLI uses an implicit active account, verify identity before and after reads and reject a change with `ProviderError.accountChanged`. See [Proton Pass](../Sources/QuickVaultCore/ProtonPassProvider.swift).
+
+The app supplies Mac authentication, search, keyboard shortcuts, clipboard expiry and locking. Leave catalogue reuse off unless you can confirm the same live identity after a new unlock. Both `supportsCatalogueResume` and `canResumeCatalogue` must opt in.
+
+### Open a pull request
+
+- Test malformed data, foreign IDs, signed-out and changed accounts, missing fields, cancellation and restricted access. No real vaults, tokens, paths or account output in tests or screenshots.
+- Remove the `QUICKVAULT_PROVIDER_STARTER` marker after replacing the example contract. Update the [support table](../README.md#connect-a-provider) and describe any limitations.
+- Run `swift test` and `./scripts/package.sh`. Describe the vendor documentation, signature verification and what you tested manually in the PR. Use a disposable vault for manual tests.
 
 ## 1Password adapter
 

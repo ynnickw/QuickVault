@@ -1,12 +1,20 @@
-# Contributing
+# Contributing to QuickVault
 
-Thanks for your interest in QuickVault. We welcome UI/accessibility improvements, bug fixes, safe provider integrations, and documentation.
+## Bring your password manager
 
-- Build and run `swift test` before submitting a PR.
-- No runtime dependency is preferred. Discuss new dependencies and integrations before adding them.
-- Tests must use synthetic provider responses and private test pasteboards. Do not log or store secrets. Never use a real password vault in CI.
-- Keep providers read-only, authenticate through supported vendor APIs/CLIs and restrict each field request to its chosen item/account.
-- Register adapters at compile time; do not add an arbitrary script/command loading facility.
-- Describe any changes to the security threat model in the PR. Include screenshots with synthetic data for visual changes.
+```sh
+git clone https://github.com/ynnickw/QuickVault.git
+cd QuickVault
+./scripts/new-provider.swift ExampleVault
+swift test --filter ExampleVaultProviderTests
+```
 
-For security issues, follow [SECURITY.md](SECURITY.md). See [provider architecture](docs/providers.md) for adapter guidance.
+Use your fork's URL to push your changes. The [provider guide](docs/providers.md) walks through the three methods, example tests and release checklist. Registration, a Settings card and placeholder artwork come with the starter. To suggest a manager without writing Swift, [open a provider request](https://github.com/ynnickw/QuickVault/issues/new?template=provider.yml).
+
+## Development
+
+- On macOS 14+ with Xcode 15+, open `Package.swift` or run `swift build`. Run `swift test` before submitting a PR. CI also checks the generator in an isolated copy with `./scripts/test-provider-generator.sh`.
+- To test the complete app with resources, run `./scripts/package.sh` and extract the ZIP in `dist`. Quit any other copy before launching.
+- Use `./scripts/demo.sh` to refresh screenshots and the README demo. The test harness renders SwiftUI with fictional logins and a private pasteboard. Review the images before submitting.
+- Prefer system frameworks and vendor-supported read-only integrations. Explain changes to permissions, dependencies or the trust boundary in your PR.
+- Keep secrets, real provider responses and personal account details out of logs, fixtures, screenshots and issues. Report vulnerabilities [privately](SECURITY.md#reporting).

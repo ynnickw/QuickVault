@@ -6,7 +6,8 @@ public struct OnePasswordProvider: PasswordProvider {
     public let descriptor = ProviderDescriptor(
         id: id, name: "1Password",
         setupURL: URL(string: "https://developer.1password.com/docs/cli/app-integration/")!,
-        setupInstructions: "Install the official 1Password CLI (op), sign in to 1Password for Mac, and enable Settings → Developer → Integrate with 1Password CLI.",
+        setupInstructions: "Sign in to 1Password for Mac. In Settings → Developer, turn on “Integrate with 1Password CLI”.",
+        installCommand: "brew install 1password-cli",
         appBundleID: "com.1password.1password", supportsDomainSearch: true
     )
     private let runner: any CommandRunning
@@ -60,7 +61,7 @@ public struct OnePasswordProvider: PasswordProvider {
             let id = entry.user_uuid ?? entry.account_uuid
             guard Self.validID(id), seen.insert(id).inserted else { return nil }
             let label = [entry.email, entry.url].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-            return ProviderAccount(providerID: descriptor.id, accountID: id, label: label.isEmpty ? "1Password account" : label)
+            return ProviderAccount(providerID: descriptor.id, accountID: id, label: label.isEmpty ? "Account \(seen.count)" : label)
         }
         guard !accounts.isEmpty else { throw ProviderError.noAccounts }
         return accounts

@@ -61,6 +61,8 @@ import QuickVaultUI
             DispatchQueue.main.async { [weak self] in self?.openSettings() }
         } else if CommandLine.arguments.contains("--show") {
             DispatchQueue.main.async { [weak self] in self?.toggle() }
+        } else if UserDefaults.standard.string(forKey: "selectedProvider") == nil {
+            DispatchQueue.main.async { [weak self] in self?.openSettings() }
         }
     }
 
@@ -170,8 +172,14 @@ import QuickVaultUI
         keepOpen = false; restorePending = false
         popover.performClose(nil)
         model.checkInstallation()
+        let needsSetup = !model.installed || (model.unlocked && model.accounts.isEmpty)
         if settings == nil {
-            settings = SettingsWindowController(model: model, preferences: preferences, shortcuts: shortcuts)
+            settings = SettingsWindowController(model: model, preferences: preferences, shortcuts: shortcuts) { [weak self] in
+                self?.openPanel()
+            }
+        }
+        if needsSetup || UserDefaults.standard.string(forKey: "selectedProvider") == nil {
+            settings?.select(.providers)
         }
         if NSApp.isHidden { NSApp.unhide(nil) }
         NSApp.activate()
@@ -198,6 +206,9 @@ import QuickVaultUI
     }
 
     private func busyChanged(_ busy: Bool) {
+        if !busy && model.connectionReady && UserDefaults.standard.string(forKey: "selectedProvider") == nil {
+            UserDefaults.standard.set(model.providerID, forKey: "selectedProvider")
+        }
         if busy {
             // Both the system auth sheet and the provider's own authorization prompt
             // can steal focus. Pin the panel until the specific request finishes.

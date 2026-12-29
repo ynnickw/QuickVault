@@ -1,42 +1,37 @@
 <div align="center">
-  <img src="docs/quickvault-icon.png" width="96" height="96" alt="">
+  <img src="docs/quickvault-icon.png" width="80" height="80" alt="">
   <h1>QuickVault</h1>
-  <p>Search Proton Pass or 1Password and copy a login from the Mac menu bar.</p>
+  <p>Find the right login and copy it from the Mac menu bar.</p>
   <a href="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml"><img src="https://github.com/ynnickw/QuickVault/actions/workflows/ci.yml/badge.svg?branch=main" alt="macOS CI"></a>
-  <img src="https://img.shields.io/badge/macOS-14%2B-252b31" alt="macOS 14 or later">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-248c8f" alt="MIT license"></a>
-  <p><a href="#build-from-source">Build from source</a> · <a href="#connect-a-provider">Provider setup</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
-  <img src="docs/screenshots/search.png" width="432" alt="QuickVault results showing services, accounts and projects">
-  <p><sub>Native SwiftUI views with sample logins · <a href="docs/screenshots/locked.png">Unlock</a> · <a href="docs/screenshots/detail.png">Login details</a> · <a href="docs/screenshots/settings.png">General</a> · <a href="docs/screenshots/shortcuts.png">Shortcuts</a> · <a href="docs/screenshots/security.png">Security</a></sub></p>
+  <img src="https://img.shields.io/badge/macOS-14%2B-333333" alt="macOS 14 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-333333" alt="MIT license"></a>
+  <p><a href="#install">Install</a> · <a href="#connect-a-provider">Connect</a> · <a href="docs/providers.md">Add a provider</a> · <a href="https://github.com/ynnickw/QuickVault/releases">Releases</a></p>
+  <img src="docs/demo.gif" width="432" alt="Unlock QuickVault, search for GitHub, inspect the Work login and copy the password.">
+  <p><sub>Sample logins with the panel set to stay open after copying. <a href="docs/screenshots/search.png">Search</a> · <a href="docs/screenshots/detail.png">Details</a> · <a href="docs/screenshots/locked.png">Unlock</a></sub></p>
 </div>
 
-QuickVault is a read-only companion for macOS 14 or later, on Apple silicon and Intel. Unlock with Touch ID or your Mac password and search by service, account label or project. Click the **service** to copy its password or click the **displayed address** to copy that text instantly. By default, the panel closes after a successful copy so you can paste with **⌘V**.
+QuickVault is a read-only companion for Proton Pass and 1Password. Press **⌃⇧Space**, unlock with Touch ID or your Mac password, and type a service or project. Press **Return** to copy the selected password, then **⌘V** to paste. Reopening the panel during an unlocked session reuses your search and login list.
 
-Each project corresponds to a provider vault. Use **All projects** to filter by project or favorites. Click a project icon to see full login details. Right-click a row to change the project icon or request a specific field from the provider. Custom icons stay on this Mac and apply to vaults with the same name.
+## Install
 
-**QuickVault 2 is available from source.** The downloads on GitHub are earlier previews. The default local build uses an ad-hoc signature. Apple signing and notarization are pending.
+QuickVault 2.2 is a **source preview** for macOS 14 or later on Apple silicon and Intel. Building requires Xcode 15 or later with the macOS SDK. A Developer ID signed and notarized app download is pending.
 
-## Build from source
+### Build from source
 
-Install Xcode with the macOS SDK and command-line tools. Clone the repository and run the tests and packaging script.
+[Download the source ZIP](https://github.com/ynnickw/QuickVault/archive/refs/heads/main.zip) and open Terminal in the extracted folder, or clone this repository. Run the following commands.
 
 ```sh
-git clone https://github.com/ynnickw/QuickVault.git
-cd QuickVault
-swift test
 ./scripts/package.sh
 open dist
 ```
 
-Extract the universal ZIP, move **QuickVault.app** to Applications, and open it. Look for the stacked lock in the menu bar. If you're upgrading, quit the running copy before replacing the app.
-
-The packaging script checks the signature and both architectures on the extracted app, then writes a SHA-256 checksum alongside the ZIP. For distribution steps, see [Releasing](RELEASING.md).
+Double-click the universal ZIP in Finder, move **QuickVault.app** to Applications and launch it. Quit an older copy before replacing it. The build uses a local ad hoc signature. Look for the stacked lock in the menu bar.
 
 ## Connect a provider
 
-Choose a password manager in **⋯ → Settings → General**. The checkmark identifies the active provider. Its logo also appears when you unlock and search. Switching managers locks QuickVault.
+On first launch, choose a manager in **Settings → Providers**. Copy the install command if needed, use **Open Terminal**, and finish sign-in with the provider. Return to Settings and click **Connect**. QuickVault verifies access after Mac authentication. If you have several accounts, choose one in the panel. Switching managers locks the current session.
 
-Open **Setup guides** for installation instructions without switching providers. The refresh button checks for supported CLIs in `/opt/homebrew/bin` and `/usr/local/bin`. **CLI installed** means the command is available. The provider handles sign-in separately.
+<p align="center"><img src="docs/screenshots/providers.png" width="448" alt="Settings showing provider selection, installation status, a copyable sign-in command and Connect"></p>
 
 | Provider | Setup | Available actions |
 | --- | --- | --- |
@@ -45,7 +40,13 @@ Open **Setup guides** for installation instructions without switching providers.
 
 Your provider handles its own prompts. QuickVault checks the CLI signature and requests individual values only when you choose to copy them. A displayed email comes from the login title and can differ from the saved field. Use **⌘E** or the **Email** button for the live field.
 
+## Projects and copy actions
+
+Use **All projects** to filter by vault or favorites. Click a service to copy its password, click a displayed address to copy that text, or click a project icon to see details. Right-click a row to assign a local icon to all vaults of the same name. By default, the panel closes after a successful copy.
+
 ## Settings
+
+[General](docs/screenshots/settings.png) · [Providers](docs/screenshots/providers.png) · [Shortcuts](docs/screenshots/shortcuts.png) · [Security](docs/screenshots/security.png)
 
 Right-click the menu bar icon and choose **Settings**, or press **⌘,** with QuickVault open. Changes apply immediately.
 
@@ -75,11 +76,18 @@ Right-click the menu bar icon and choose **Settings**, or press **⌘,** with Qu
 
 The test suite uses synthetic credentials and a private pasteboard. Live checks covered Proton Pass metadata. Signed-in 1Password use, Touch ID, and pasting real credentials into another app still need hands-on validation. See the [security policy](SECURITY.md) and [provider architecture](docs/providers.md).
 
-## Contributing
+## Add a provider
 
-Read [Contributing](CONTRIBUTING.md) for testing and provider requirements. To render the native screenshots with sample data, run `QUICKVAULT_PREVIEW_DIR="$PWD/docs/screenshots" swift test`. The [icon tooling](docs/icon-generation/README.md) is optional.
+In a checkout, run the starter and its tests with a name of your choice.
 
-Report security issues [privately on GitHub](https://github.com/ynnickw/QuickVault/security/advisories/new). Keep credentials, vault contents, and account identifiers out of issues and screenshots.
+```sh
+./scripts/new-provider.swift ExampleVault
+swift test --filter ExampleVaultProviderTests
+```
+
+You get a registered Settings card, a placeholder icon, an adapter and synthetic tests. The [provider guide](docs/providers.md) explains how to connect the real client. You can also [request a provider](https://github.com/ynnickw/QuickVault/issues/new?template=provider.yml).
+
+See [Contributing](CONTRIBUTING.md) for development and demo capture, the [changelog](CHANGELOG.md) for updates and [Releasing](RELEASING.md) for the signing checklist. Report security issues [privately](https://github.com/ynnickw/QuickVault/security/advisories/new).
 
 ## License
 

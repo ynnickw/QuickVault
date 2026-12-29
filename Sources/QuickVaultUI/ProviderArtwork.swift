@@ -2,8 +2,7 @@ import AppKit
 import SwiftUI
 import QuickVaultCore
 
-/// The panel and Settings share the same local images. Never look up artwork
-/// over the network or reload it when a search changes.
+/// Local app icon and Settings artwork. Never request logos over the network.
 @MainActor final class ProviderArtwork {
     private let directory: URL?
     private var logos: [String: NSImage] = [:]

@@ -1,0 +1,33 @@
+name: Request a password manager
+description: Suggest support for another provider or volunteer to implement it.
+title: "Provider request for "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please use public documentation only. Never share vault data, screenshots of real accounts, tokens or command output.
+        Ready to contribute? [Generate a working test adapter](https://github.com/ynnickw/QuickVault/blob/main/docs/providers.md).
+  - type: input
+    id: provider
+    attributes:
+      label: Password manager
+      placeholder: ExampleVault
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Official macOS CLI or SDK documentation
+      placeholder: https://example.invalid/developers
+  - type: textarea
+    id: support
+    attributes:
+      label: How would you use it?
+      description: If known, describe how it supports sign-in, listing login titles and fetching a single field.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to help?
+      options:
+        - label: I can work on the adapter.
+        - label: I can test a build using a disposable vault.

@@ -6,16 +6,21 @@ public struct ProviderDescriptor: Identifiable, Equatable, Sendable {
     public let logoResource: String
     public let setupURL: URL
     public let setupInstructions: String
+    /// Fixed, public setup commands. The UI can copy them, never execute them.
+    public let installCommand: String?
+    public let signInCommand: String?
     public let appBundleID: String?
     public let supportsDomainSearch: Bool
     /// A specific session must also opt in via ProviderAccount.canResumeCatalogue.
     public let supportsCatalogueResume: Bool
 
     public init(id: String, name: String, logoResource: String? = nil, setupURL: URL,
-                setupInstructions: String, appBundleID: String? = nil, supportsDomainSearch: Bool = false,
+                setupInstructions: String, installCommand: String? = nil, signInCommand: String? = nil,
+                appBundleID: String? = nil, supportsDomainSearch: Bool = false,
                 supportsCatalogueResume: Bool = false) {
         self.id = id; self.name = name; self.logoResource = logoResource ?? id
         self.setupURL = setupURL; self.setupInstructions = setupInstructions
+        self.installCommand = installCommand; self.signInCommand = signInCommand
         self.appBundleID = appBundleID; self.supportsDomainSearch = supportsDomainSearch
         self.supportsCatalogueResume = supportsCatalogueResume
     }
@@ -84,7 +89,8 @@ public struct ProviderRegistry: Sendable {
     /// Registration order is the default preference when multiple CLIs are installed.
     public static let builtIn = ProviderRegistry([
         OnePasswordProvider(),
-        ProtonPassProvider()
+        ProtonPassProvider(),
+        // Register additional providers here.
     ])
 
     public let providers: [any PasswordProvider]
@@ -109,10 +115,10 @@ public enum ProviderError: LocalizedError, Equatable {
         switch self {
         case .notInstalled: return "The provider's official CLI is not installed."
         case .untrustedBinary: return "The CLI's signature could not be verified. Install it from the official provider."
-        case .noAccounts: return "No accounts are configured. Follow the selected provider’s official CLI setup instructions."
+        case .noAccounts: return "No accounts found. Finish connecting in Settings."
         case .invalidResponse: return "The provider returned an unexpected response. Try updating its CLI."
         case .invalidIdentifier: return "This item or account is not available from the selected provider."
-        case .commandFailed: return "The provider couldn't complete this request. Check the provider’s CLI session and any authentication prompt, then retry."
+        case .commandFailed: return "Check that you're signed in and approve any pending prompts. Then try again."
         case .timedOut: return "The provider did not respond in time. Try again."
         case .outputTooLarge: return "The provider response exceeded the safe size limit."
         case .emptyField: return "That field is empty or unavailable."

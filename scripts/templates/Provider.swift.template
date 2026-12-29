@@ -1,0 +1,61 @@
+import Foundation
+
+// QUICKVAULT_PROVIDER_STARTER — remove after replacing the example CLI contract.
+struct __NAME__Provider: PasswordProvider {
+    let descriptor = ProviderDescriptor(
+        id: "__ID__", name: "__NAME__",
+        setupURL: URL(string: "https://example.invalid/setup")!,
+        setupInstructions: "Sign in using the official app."
+        // Optional: installCommand, signInCommand or appBundleID. See docs/providers.md.
+    )
+
+    // TODO: Use SignedCommandRunner with audited absolute paths and a vendor
+    // signature requirement as the default. Only tests supply a runner for now.
+    private let runner: (any CommandRunning)?
+    init(runner: (any CommandRunning)? = nil) { self.runner = runner }
+    var isInstalled: Bool { runner?.isInstalled == true }
+
+    // TODO: Replace these fictional JSON shapes and argument arrays together.
+    private struct Account: Decodable { let id, label: String }
+    private struct Login: Decodable { let id, title, vaultID, vaultName: String }
+    private func valid(_ id: String) -> Bool {
+        id.range(of: #"\A[A-Za-z0-9][A-Za-z0-9_-]{0,127}\z"#, options: .regularExpression) != nil
+    }
+    private func check(_ account: ProviderAccount) throws {
+        guard account.providerID == descriptor.id, valid(account.accountID) else { throw ProviderError.invalidIdentifier }
+    }
+
+    func accounts() async throws -> [ProviderAccount] {
+        guard let runner else { throw ProviderError.notInstalled }
+        let data = try await runner.run(["accounts", "--json"], maximumBytes: 1_048_576)
+        guard let rows = try? JSONDecoder().decode([Account].self, from: data) else { throw ProviderError.invalidResponse }
+        return try rows.map {
+            guard valid($0.id) else { throw ProviderError.invalidIdentifier }
+            return ProviderAccount(providerID: descriptor.id, accountID: $0.id, label: $0.label)
+        }
+    }
+
+    func items(account: ProviderAccount) async throws -> [VaultItem] {
+        try check(account)
+        guard let runner else { throw ProviderError.notInstalled }
+        let data = try await runner.run(["list", "--metadata", "--account=\(account.accountID)"], maximumBytes: 16_777_216)
+        guard let rows = try? JSONDecoder().decode([Login].self, from: data) else { throw ProviderError.invalidResponse }
+        return try rows.map {
+            guard valid($0.id), valid($0.vaultID) else { throw ProviderError.invalidIdentifier }
+            return VaultItem(account: account, vaultID: $0.vaultID, vaultName: $0.vaultName,
+                             itemID: $0.id, title: $0.title, fields: [.password])
+        }
+    }
+
+    func value(_ field: CredentialField, for item: VaultItem) async throws -> String {
+        try check(item.account)
+        guard valid(item.itemID), valid(item.vaultID), field == .password, item.fields.contains(field)
+        else { throw ProviderError.invalidIdentifier }
+        guard let runner else { throw ProviderError.notInstalled }
+        let data = try await runner.run(["read", "--account=\(item.account.accountID)", "--vault=\(item.vaultID)",
+                                        "--item=\(item.itemID)", "--field=\(field.rawValue)", "--json"], maximumBytes: 65_536)
+        guard let value = try? JSONDecoder().decode(String.self, from: data) else { throw ProviderError.invalidResponse }
+        guard !value.isEmpty else { throw ProviderError.emptyField }
+        return value
+    }
+}
